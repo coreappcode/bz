@@ -59,6 +59,9 @@ export const OrderManagement: React.FC = () => {
   const [orderReturns, setOrderReturns] = useState<any[]>([]);
   const [orderHistory, setOrderHistory] = useState<any[]>([]);
   const [showReturnModal, setShowReturnModal] = useState<{ returnReq: any; action: 'approve' | 'reject' } | null>(null);
+  // When an admin tries to ship an order the seller has not accepted yet, we
+  // block the action and surface a centered dialog (not the page error banner).
+  const [shipBlockedMessage, setShipBlockedMessage] = useState<string | null>(null);
   const [returnResponse, setReturnResponse] = useState('');
   const [processingReturn, setProcessingReturn] = useState(false);
   const [labelUploadingId, setLabelUploadingId] = useState<string | null>(null);
@@ -729,7 +732,7 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateDomesticShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setError('Seller must accept the order first.');
+      setShipBlockedMessage('Seller must accept the order first.');
       return;
     }
     const orderSellerId = order.seller_id;
@@ -1029,7 +1032,7 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateShiprocketShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setError('Seller must accept the order first.');
+      setShipBlockedMessage('Seller must accept the order first.');
       return;
     }
     const orderSellerId = order.seller_id;
@@ -1216,7 +1219,7 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateShippoShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setError('Seller must accept the order first.');
+      setShipBlockedMessage('Seller must accept the order first.');
       return;
     }
     const orderSellerId = order.seller_id;
@@ -2862,6 +2865,29 @@ export const OrderManagement: React.FC = () => {
                 }`}
               >
                 {processingReturn ? 'Processing...' : showReturnModal.action === 'approve' ? 'Approve & Refund' : 'Reject Return'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Ship Blocked Dialog — seller must accept before a shipment can be created */}
+      {shipBlockedMessage && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-2 sm:p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-4 sm:p-6">
+            <div className="flex items-start gap-3 mb-4">
+              <XCircle size={24} className="text-red-500 flex-shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">Cannot Ship Order</h2>
+                <p className="text-sm text-gray-600 mt-1">{shipBlockedMessage}</p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                onClick={() => setShipBlockedMessage(null)}
+                className="px-4 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-sm font-semibold"
+              >
+                OK
               </button>
             </div>
           </div>
