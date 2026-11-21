@@ -88,9 +88,20 @@ export const OrderManagement: React.FC = () => {
   const [expandedItemOrders, setExpandedItemOrders] = useState<Set<string>>(new Set());
   const serviceabilityCache = React.useRef<Record<string, { available: boolean; couriers: Array<{ courier_company_id: number; courier_name: string; rate: number; etd: string }> }>>({});
   const ORDER_ITEM_PREVIEW_COUNT = 2;
-  /** Admin may create a shipment only after the seller has accepted the order. */
+  /**
+   * The "Ship via Shiprocket" / "Select & Ship" / "Create Shippo Label" buttons
+   * remain visible for accepted AND processing orders, but shipment creation is
+   * BLOCKED until the seller accepts the order. Per VALID_TRANSITIONS
+   * (orderService.ts), 'new'/'pending'/'processing' are pre-acceptance states;
+   * only once the seller clicks "Accept Order" does the status become 'accepted'.
+   * Each create-shipment handler calls isSellerAccepted() first and shows
+   * "Seller must accept the order first." if the order is still pre-acceptance.
+   */
   const ADMIN_SHIPMENT_CREATE_STATUSES = ['accepted', 'processing'] as const;
   const ADMIN_SHIPMENT_MANAGE_STATUSES = ['accepted', 'processing', 'packed'] as const;
+  const PRE_ACCEPTANCE_STATUSES = ['new', 'pending', 'processing'] as const;
+  const isSellerAccepted = (status: string | undefined | null): boolean =>
+    !PRE_ACCEPTANCE_STATUSES.includes((status || '').toLowerCase() as typeof PRE_ACCEPTANCE_STATUSES[number]);
   const [pagination, setPagination] = useState<PaginationState>({
     page: 1,
     limit: 50,
@@ -717,6 +728,10 @@ export const OrderManagement: React.FC = () => {
   };
 
   const handleCreateDomesticShipment = async (order: any) => {
+    if (!isSellerAccepted(order.status)) {
+      setError('Seller must accept the order first.');
+      return;
+    }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
       setError('Cannot create shipment: no seller found for this order.');
@@ -1013,6 +1028,10 @@ export const OrderManagement: React.FC = () => {
   };
 
   const handleCreateShiprocketShipment = async (order: any) => {
+    if (!isSellerAccepted(order.status)) {
+      setError('Seller must accept the order first.');
+      return;
+    }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
       setError('Cannot create shipment: no seller found for this order.');
@@ -1196,6 +1215,10 @@ export const OrderManagement: React.FC = () => {
   };
 
   const handleCreateShippoShipment = async (order: any) => {
+    if (!isSellerAccepted(order.status)) {
+      setError('Seller must accept the order first.');
+      return;
+    }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
       setError('Cannot create shipment: no seller found for this order.');
