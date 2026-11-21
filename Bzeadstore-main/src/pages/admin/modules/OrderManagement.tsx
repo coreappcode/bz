@@ -59,9 +59,9 @@ export const OrderManagement: React.FC = () => {
   const [orderReturns, setOrderReturns] = useState<any[]>([]);
   const [orderHistory, setOrderHistory] = useState<any[]>([]);
   const [showReturnModal, setShowReturnModal] = useState<{ returnReq: any; action: 'approve' | 'reject' } | null>(null);
-  // When an admin tries to ship an order the seller has not accepted yet, we
-  // block the action and surface a centered dialog (not the page error banner).
-  const [shipBlockedMessage, setShipBlockedMessage] = useState<string | null>(null);
+  // Ship-action alerts (seller-must-accept block OR shipment creation failure)
+  // surface as a centered dialog instead of the page-level error banner.
+  const [shipAlert, setShipAlert] = useState<{ title: string; message: string; tone: 'block' | 'error' } | null>(null);
   const [returnResponse, setReturnResponse] = useState('');
   const [processingReturn, setProcessingReturn] = useState(false);
   const [labelUploadingId, setLabelUploadingId] = useState<string | null>(null);
@@ -732,19 +732,19 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateDomesticShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setShipBlockedMessage('Seller must accept the order first.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Seller must accept the order first.', tone: 'block' });
       return;
     }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
-      setError('Cannot create shipment: no seller found for this order.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Cannot create shipment: no seller found for this order.', tone: 'block' });
       return;
     }
     try {
       setCreatingDomesticShipmentId(order.id);
       const result = await createShiprocketDomesticShipmentFromOrder(orderSellerId, order.id);
       if (result.error || !result.awbNumber) {
-        setError(`Shiprocket domestic shipment failed: ${result.error || 'No AWB received'}`);
+        setShipAlert({ title: 'Shipment Failed', message: `Shiprocket domestic shipment failed: ${result.error || 'No AWB received'}`, tone: 'error' });
         return;
       }
 
@@ -754,7 +754,7 @@ export const OrderManagement: React.FC = () => {
         .update({ tracking_number: result.awbNumber })
         .eq('id', order.id);
       if (updateErr) {
-        setError(`Shipment created (AWB: ${result.awbNumber}) but tracking update failed: ${updateErr.message}`);
+        setShipAlert({ title: 'Shipment Created — Action Needed', message: `Shipment created (AWB: ${result.awbNumber}) but tracking update failed: ${updateErr.message}`, tone: 'error' });
         return;
       }
 
@@ -784,7 +784,7 @@ export const OrderManagement: React.FC = () => {
 
       fetchOrders();
     } catch (err: any) {
-      setError(`Domestic shipment error: ${err.message || 'Unknown error'}`);
+      setShipAlert({ title: 'Shipment Failed', message: `Domestic shipment error: ${err.message || 'Unknown error'}`, tone: 'error' });
     } finally {
       setCreatingDomesticShipmentId(null);
     }
@@ -1032,24 +1032,24 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateShiprocketShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setShipBlockedMessage('Seller must accept the order first.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Seller must accept the order first.', tone: 'block' });
       return;
     }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
-      setError('Cannot create shipment: no seller found for this order.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Cannot create shipment: no seller found for this order.', tone: 'block' });
       return;
     }
     try {
       setCreatingShiprocketShipmentId(order.id);
       const chosenCourierId = selectedCourier[order.id] || undefined;
       if (isInternationalOrder(order) && !chosenCourierId) {
-        setError('Select a courier from serviceability results before creating an international shipment.');
+        setShipAlert({ title: 'Cannot Ship Order', message: 'Select a courier from serviceability results before creating an international shipment.', tone: 'block' });
         return;
       }
       const result = await createShiprocketShipmentFromOrder(orderSellerId, order.id, chosenCourierId);
       if (result.error || !result.awbNumber) {
-        setError(`Shiprocket shipment failed: ${result.error || 'No AWB received'}`);
+        setShipAlert({ title: 'Shipment Failed', message: `Shiprocket shipment failed: ${result.error || 'No AWB received'}`, tone: 'error' });
         return;
       }
 
@@ -1059,7 +1059,7 @@ export const OrderManagement: React.FC = () => {
         .update({ tracking_number: result.awbNumber })
         .eq('id', order.id);
       if (updateErr) {
-        setError(`Shipment created (AWB: ${result.awbNumber}) but tracking update failed: ${updateErr.message}`);
+        setShipAlert({ title: 'Shipment Created — Action Needed', message: `Shipment created (AWB: ${result.awbNumber}) but tracking update failed: ${updateErr.message}`, tone: 'error' });
         return;
       }
 
@@ -1089,7 +1089,7 @@ export const OrderManagement: React.FC = () => {
 
       fetchOrders();
     } catch (err: any) {
-      setError(`Shiprocket shipment error: ${err.message || 'Unknown error'}`);
+      setShipAlert({ title: 'Shipment Failed', message: `Shiprocket shipment error: ${err.message || 'Unknown error'}`, tone: 'error' });
     } finally {
       setCreatingShiprocketShipmentId(null);
     }
@@ -1219,19 +1219,19 @@ export const OrderManagement: React.FC = () => {
 
   const handleCreateShippoShipment = async (order: any) => {
     if (!isSellerAccepted(order.status)) {
-      setShipBlockedMessage('Seller must accept the order first.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Seller must accept the order first.', tone: 'block' });
       return;
     }
     const orderSellerId = order.seller_id;
     if (!orderSellerId) {
-      setError('Cannot create shipment: no seller found for this order.');
+      setShipAlert({ title: 'Cannot Ship Order', message: 'Cannot create shipment: no seller found for this order.', tone: 'block' });
       return;
     }
     try {
       setCreatingShippoShipmentId(order.id);
       const result = await createShippoShipmentFromOrder(orderSellerId, order.id, 'cheapest', order.shipping_rate_id || undefined);
       if (result.error || !result.trackingNumber) {
-        setError(`Shippo shipment failed: ${result.error || 'No tracking number received'}`);
+        setShipAlert({ title: 'Shipment Failed', message: `Shippo shipment failed: ${result.error || 'No tracking number received'}`, tone: 'error' });
         return;
       }
 
@@ -1241,7 +1241,7 @@ export const OrderManagement: React.FC = () => {
         .update({ tracking_number: result.trackingNumber })
         .eq('id', order.id);
       if (updateErr) {
-        setError(`Shipment created (Tracking: ${result.trackingNumber}) but order update failed: ${updateErr.message}`);
+        setShipAlert({ title: 'Shipment Created — Action Needed', message: `Shipment created (Tracking: ${result.trackingNumber}) but order update failed: ${updateErr.message}`, tone: 'error' });
         return;
       }
 
@@ -1275,7 +1275,7 @@ export const OrderManagement: React.FC = () => {
 
       fetchOrders();
     } catch (err: any) {
-      setError(`Shippo shipment error: ${err.message || 'Unknown error'}`);
+      setShipAlert({ title: 'Shipment Failed', message: `Shippo shipment error: ${err.message || 'Unknown error'}`, tone: 'error' });
     } finally {
       setCreatingShippoShipmentId(null);
     }
@@ -2871,20 +2871,24 @@ export const OrderManagement: React.FC = () => {
         </div>
       )}
 
-      {/* Ship Blocked Dialog — seller must accept before a shipment can be created */}
-      {shipBlockedMessage && (
+      {/* Ship Action Dialog — seller-must-accept block OR shipment creation failure */}
+      {shipAlert && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-2 sm:p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-4 sm:p-6">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-4 sm:p-6">
             <div className="flex items-start gap-3 mb-4">
-              <XCircle size={24} className="text-red-500 flex-shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-lg font-bold text-gray-900">Cannot Ship Order</h2>
-                <p className="text-sm text-gray-600 mt-1">{shipBlockedMessage}</p>
+              {shipAlert.tone === 'block' ? (
+                <AlertTriangle size={24} className="text-amber-500 flex-shrink-0 mt-0.5" />
+              ) : (
+                <XCircle size={24} className="text-red-500 flex-shrink-0 mt-0.5" />
+              )}
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-gray-900">{shipAlert.title}</h2>
+                <p className="text-sm text-gray-600 mt-1 break-words">{shipAlert.message}</p>
               </div>
             </div>
             <div className="flex justify-end">
               <button
-                onClick={() => setShipBlockedMessage(null)}
+                onClick={() => setShipAlert(null)}
                 className="px-4 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-sm font-semibold"
               >
                 OK
