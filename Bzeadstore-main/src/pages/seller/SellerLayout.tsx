@@ -127,7 +127,7 @@ const SellerLayout: React.FC<SellerLayoutProps> = ({ children, mainClassName, is
   ];
 
   return (
-    <div className="relative flex min-h-screen bg-gray-100 overflow-x-hidden">
+    <div className="relative flex min-h-screen bg-gray-100">
 
       {/* ── Desktop sidebar rail ──
          The actual <aside> is `lg:sticky` with a viewport-bound height so the
@@ -153,7 +153,7 @@ const SellerLayout: React.FC<SellerLayoutProps> = ({ children, mainClassName, is
          index.css extends `top` + `height` to clear the status-bar inset. */}
       <aside
         data-native-safe-area="sidebar"
-        className={`fixed left-0 top-12 sm:top-14 w-64 h-[calc(100vh-3rem)] sm:h-[calc(100vh-3.5rem)] overflow-y-auto transition-transform duration-300 z-40 lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:translate-x-0 ${
+        className={`fixed left-0 top-12 sm:top-14 w-64 h-[calc(100dvh_-_3rem)] sm:h-[calc(100dvh_-_3.5rem)] overflow-y-auto transition-transform duration-300 z-40 lg:sticky lg:top-14 lg:h-[calc(100dvh_-_3.5rem)] lg:translate-x-0 ${
           showMobileMenu ? 'translate-x-0' : '-translate-x-full'
         }`}
         style={{ background: 'linear-gradient(180deg, #0f172a 0%, #1e3a5f 100%)' }}

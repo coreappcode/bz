@@ -153,7 +153,7 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-16 w-64 h-[calc(100vh-64px)] bg-[#0d0f12] border-r border-black/40 overflow-y-auto transition-transform duration-300 z-40 lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] lg:translate-x-0 ${
+        className={`fixed left-0 top-16 w-64 h-[calc(100dvh_-_4rem)] bg-[#0d0f12] border-r border-black/40 overflow-y-auto transition-transform duration-300 z-40 lg:sticky lg:top-16 lg:h-[calc(100dvh_-_4rem)] lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
