@@ -71,7 +71,7 @@ export const AdminLayout: React.FC = () => {
         {/* Page Content */}
         <main
           data-native-safe-area="admin-main"
-          className="flex-1 overflow-x-hidden overflow-y-auto pt-20 pb-20 lg:pb-4"
+          className="flex-1 overflow-x-hidden pt-20 pb-20 lg:pb-4"
         >
           <div className="px-3 py-4 sm:px-4 md:px-6 max-w-7xl mx-auto w-full min-w-0">
             <Outlet />

@@ -12,7 +12,15 @@
   }
 
   html, body {
-    overflow-x: hidden;
+    /* `overflow-x: clip` (not `hidden`): `hidden` forces overflow-y to
+       compute to `auto`, turning body into a scroll container. Since body
+       grows with content it never actually scrolls, so `position: sticky`
+       on the admin/seller sidebars never engages relative to the viewport
+       → the sidebar scrolls with the page and leaves a dead-space gap on
+       tall pages. `clip` prevents horizontal overflow WITHOUT creating a
+       scroll container, so viewport-sticky works. Same fix already used
+       for body.native-app below. */
+    overflow-x: clip;
     width: 100%;
   }
 
