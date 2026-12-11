@@ -1,10 +1,10 @@
 // supabase/functions/create-razorpay-order/index.ts
-// Creates a Razorpay order in the requested supported currency. Stripe is not touched.
+// Creates a Razorpay order for INR checkouts (bzead.in). Stripe is not touched.
 //
 // Deploy: supabase functions deploy create-razorpay-order --no-verify-jwt --use-api
 // Secrets: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET
 //
-// Request:  { amount: integer in currency subunits, currency: ISO 4217, notes?: Record<string,string> }
+// Request:  { amount: number (paise), currency: 'INR', notes?: Record<string,string> }
 // Response: { orderId, keyId, amount, currency }
 
 const ALLOWED_ORIGINS = [
@@ -72,9 +72,10 @@ Deno.serve(async (req: Request) => {
 
     const { amount, currency, notes } = await req.json();
 
-    const chargeCurrency = String(currency || '').trim().toUpperCase();
-    if (!/^[A-Z]{3}$/.test(chargeCurrency)) return reply({ error: 'Invalid currency' }, 400);
-    if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) {
+    if (String(currency || '').toUpperCase() !== 'INR') {
+      return reply({ error: 'Razorpay supports INR checkouts only' }, 400);
+    }
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 100) {
       return reply({ error: 'Invalid amount' }, 400);
     }
     const amountPaise = Math.round(amount);
@@ -100,7 +101,7 @@ Deno.serve(async (req: Request) => {
       },
       body: JSON.stringify({
         amount: amountPaise,
-        currency: chargeCurrency,
+        currency: 'INR',
         receipt: `bz_${Date.now()}`.slice(0, 40),
         notes: safeNotes,
       }),
@@ -112,7 +113,7 @@ Deno.serve(async (req: Request) => {
       return reply({ error: 'Unable to start payment. Please try again.' }, 502);
     }
 
-    return reply({ orderId: order.id, keyId, amount: amountPaise, currency: chargeCurrency });
+    return reply({ orderId: order.id, keyId, amount: amountPaise, currency: 'INR' });
   } catch (err) {
     console.error('[create-razorpay-order] Unhandled error:', err);
     return reply({ error: 'Unable to start payment. Please try again.' }, 500);
