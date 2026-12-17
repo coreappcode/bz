@@ -1127,3 +1127,85 @@
     animation: slideIn 0.25s ease-out;
   }
 }
+
+
+/* BZEAD storefront homepage brand theme — intentionally scoped so other
+   pages and the existing brand logo/assets remain untouched. */
+.bzead-home-theme {
+  background: #FFFFFF !important;
+  color: #111111;
+}
+.bzead-home-theme h1,
+.bzead-home-theme h2,
+.bzead-home-theme h3,
+.bzead-home-theme h4 {
+  color: #E60000;
+}
+.bzead-home-theme [class*="bg-[#1e293b]"] {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+}
+.bzead-home-theme nav[class*="bg-"] {
+  background-color: #FFFFFF !important;
+  border-bottom: 1px solid #E5E7EB;
+}
+.bzead-home-theme nav[class*="bg-"] [class*="text-white"],
+.bzead-home-theme nav[class*="bg-"] .text-gray-200 {
+  color: #333333 !important;
+}
+.bzead-home-theme footer[data-app-footer="true"] {
+  background: #FFFFFF !important;
+  color: #333333 !important;
+  border-top: 1px solid #E5E7EB;
+}
+.bzead-home-theme footer[data-app-footer="true"] [class*="text-white"] {
+  color: #333333 !important;
+}
+.bzead-home-theme footer[data-app-footer="true"] [class*="text-amber-"] {
+  color: #E60000 !important;
+}
+.bzead-home-theme [class*="text-amber-"],
+.bzead-home-theme [class*="text-sky-"],
+.bzead-home-theme [class*="text-blue-"] {
+  color: #E60000 !important;
+}
+.bzead-home-theme [class*="bg-amber-500"],
+.bzead-home-theme [class*="bg-amber-600"],
+.bzead-home-theme [class*="bg-sky-500"],
+.bzead-home-theme [class*="bg-sky-600"],
+.bzead-home-theme [class*="bg-blue-500"],
+.bzead-home-theme [class*="bg-blue-600"] {
+  background-color: #E60000 !important;
+  color: #FFFFFF !important;
+}
+.bzead-home-theme [class*="border-amber-"],
+.bzead-home-theme [class*="border-sky-"],
+.bzead-home-theme [class*="border-blue-"] {
+  border-color: #F5B5B5 !important;
+}
+.bzead-home-theme [class*="bg-sky-50"],
+.bzead-home-theme [class*="bg-amber-50"],
+.bzead-home-theme [class*="bg-orange-50"] {
+  background-color: #FFF5F5 !important;
+}
+.bzead-home-theme [class*="hover\\:text-amber-"]:hover,
+.bzead-home-theme [class*="hover\\:text-sky-"]:hover,
+.bzead-home-theme [class*="hover\\:text-blue-"]:hover {
+  color: #E60000 !important;
+}
+.bzead-home-theme [class*="hover\\:bg-amber-"]:hover,
+.bzead-home-theme [class*="hover\\:bg-sky-"]:hover,
+.bzead-home-theme [class*="hover\\:bg-blue-"]:hover {
+  background-color: #C90000 !important;
+  color: #FFFFFF !important;
+}
+.bzead-home-theme .category-grid > a > div:first-child {
+  background-color: #FFFFFF !important;
+  border-color: #F5B5B5 !important;
+}
+.bzead-home-theme .category-grid p {
+  color: #111111 !important;
+}
+.bzead-home-theme .nav-progress-bar {
+  background: linear-gradient(90deg, #E60000 0%, #F5B5B5 40%, #E60000 60%, #C90000 100%) !important;
+}
