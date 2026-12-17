@@ -279,7 +279,7 @@ export const BzeadHomePage: React.FC = () => {
   return (
     // overflow-x-clip (not -hidden) prevents this wrapper from becoming a scroll container,
     // which would otherwise demote the sticky <Header> inside it (sticky needs a non-scrolling ancestor).
-    <div className="min-h-screen bg-white pb-16 md:pb-0 overflow-x-clip">
+    <div className="bzead-home-theme min-h-screen bg-white pb-16 md:pb-0 overflow-x-clip">
       <StorefrontHeader enableLocationAutoDetect onLocationDetected={handleLocationDetected} />
 
       {/* Categories Mega Menu */}
@@ -348,7 +348,7 @@ export const BzeadHomePage: React.FC = () => {
 
       {/* Become a Seller CTA - Only show for guests and regular users */}
       {(!isLoggedIn || user?.role === 'user') && (
-      <div className="bg-gradient-to-r from-amber-50 to-orange-50 py-16 my-8 rounded-none">
+      <div className="bg-white border-y border-[#F5B5B5] py-16 my-8 rounded-none">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl md:text-4xl font-extrabold text-black mb-4">
             Start Selling on BZEAD
@@ -358,7 +358,7 @@ export const BzeadHomePage: React.FC = () => {
           </p>
           <Link
             to="/seller"
-            className="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white text-lg px-5 py-3 rounded-lg font-semibold transition-colors"
+            className="inline-flex items-center bg-[#E60000] hover:bg-[#c90000] text-white text-lg px-5 py-3 rounded-lg font-semibold transition-colors"
           >
             Get Started Now
           </Link>
