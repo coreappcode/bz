@@ -28,6 +28,7 @@ import { generateInvoicePdfBase64, type InvoicePdfData } from '../../utils/invoi
 import { buildInvoiceNumber } from '../../utils/idFormatter';
 import { isNativePlatform } from '../../mobile/nativePlatform';
 import { buildAppRedirect } from '../../utils/authEnv';
+import { safeRedeem, safeRelease, VOUCHER_ENABLED } from '../../lib/voucher';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -494,6 +495,7 @@ interface CheckoutLocationState {
   shippingServiceLevel?: string;
   shippingRateId?: string;
   shippingProvider?: string;
+  voucherCode?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +514,9 @@ const CheckoutForm: React.FC<
     codPricingLoading?: boolean;
     actualShippingCost?: number;
     platformShippingMargin?: number;
+    voucherCode?: string;
+    voucherFinalTotal?: number | null;
+    voucherTempOrderId?: string | null;
   }
 > = ({
   items,
@@ -544,6 +549,9 @@ const CheckoutForm: React.FC<
   shippingServiceLevel,
   shippingRateId,
   shippingProvider,
+  voucherCode,
+  voucherFinalTotal,
+  voucherTempOrderId,
 }) => {
   const { clearCart } = useCart();
   const stripe = useStripe();
@@ -938,6 +946,10 @@ const CheckoutForm: React.FC<
 
           if (orderErr || !order) {
             console.error('Order insert failed after Stripe capture. PaymentIntent:', paymentIntentId);
+            // Release any temp voucher redemption — order was not created
+            if (VOUCHER_ENABLED && voucherTempOrderId) {
+              await safeRelease(voucherTempOrderId);
+            }
             const destinationCountryToken = normalizeCountryToken(
               shippingAddress.countryCode || shippingAddress.country,
             );
@@ -983,6 +995,45 @@ const CheckoutForm: React.FC<
 
           removeTempPendingOrder(paymentIntentId);
 
+          // ── Phase 2: Reconcile voucher redemption with the real order ──
+          const finalChargeAmount = voucherFinalTotal ?? totalAmount;
+          if (VOUCHER_ENABLED && voucherCode) {
+            const cartInput = {
+              currency: checkoutCurrency,
+              shippingFee: shippingAmount ?? 0,
+              items: items.map((item) => ({
+                productId: item.productId,
+                unitPrice: item.price,
+                quantity: item.quantity,
+                categoryId: undefined,
+                categoryIds: undefined,
+              })),
+              userId: customerId,
+              isFirstOrder: false,
+            };
+            const redeemResult = await safeRedeem(
+              voucherCode,
+              String(order.id),
+              customerId,
+              cartInput as any
+            );
+            if (redeemResult.ok && redeemResult.data?.ok) {
+              // Redemption reconciled with real order; release the temp redemption
+              if (voucherTempOrderId) {
+                await safeRelease(voucherTempOrderId);
+              }
+            } else {
+              // Redeem failed — continue without discount, do not break the order
+              console.warn('[voucher] redeem failed at order creation:', redeemResult.error || redeemResult.data?.reason);
+              if (voucherTempOrderId) {
+                await safeRelease(voucherTempOrderId);
+              }
+            }
+          } else if (voucherTempOrderId) {
+            // No voucher code but we had a temp redemption — release it
+            await safeRelease(voucherTempOrderId);
+          }
+
           // Record payment
           const { error: paymentRecordErr } = await supabase
             .from('payment_intents')
@@ -991,7 +1042,7 @@ const CheckoutForm: React.FC<
                 order_id: order.id,
                 stripe_payment_intent_id: paymentIntentId,
                 status: paymentIntent.status,
-                amount: totalAmount,
+                amount: finalChargeAmount,
                 currency: checkoutCurrency.toLowerCase(),
               },
               { onConflict: 'stripe_payment_intent_id' },
@@ -1245,6 +1296,38 @@ const CheckoutForm: React.FC<
       }
 
       const codReference = `COD-${customerId}-${items.map(i => i.productId).sort().join('-')}`;
+
+      // ── Phase 2: Redeem voucher for COD order (flag-guarded) ──
+      let codFinalTotal = finalTotalAmount;
+      let codTempOrderId: string | null = null;
+      if (VOUCHER_ENABLED && voucherCode) {
+        codTempOrderId = `temp_cod_${crypto.randomUUID()}`;
+        const cartInput = {
+          currency: checkoutCurrency,
+          shippingFee: finalShippingAmount,
+          items: items.map((item) => ({
+            productId: item.productId,
+            unitPrice: item.price,
+            quantity: item.quantity,
+            categoryId: undefined,
+            categoryIds: undefined,
+          })),
+          userId: customerId,
+          isFirstOrder: false,
+        };
+        const redeemResult = await safeRedeem(
+          voucherCode,
+          codTempOrderId,
+          customerId,
+          cartInput as any
+        );
+        if (redeemResult.ok && redeemResult.data?.ok) {
+          codFinalTotal = redeemResult.data.finalTotal;
+        } else {
+          console.warn('[voucher] COD redeem failed:', redeemResult.error || redeemResult.data?.reason);
+        }
+      }
+
       const enrichedShippingAddress = {
         ...shippingAddress,
         full_name: customerName || shippingAddressAny.full_name || shippingAddressAny.fullName || shippingAddressAny.name || null,
@@ -1302,6 +1385,37 @@ const CheckoutForm: React.FC<
 
       setSuccess(true);
 
+      // ── Phase 2: Reconcile COD voucher redemption with real order ──
+      if (VOUCHER_ENABLED && voucherCode) {
+        const redeemResult = await safeRedeem(
+          voucherCode,
+          String(order.id),
+          customerId,
+          {
+            currency: checkoutCurrency,
+            shippingFee: finalShippingAmount,
+            items: items.map((item) => ({
+              productId: item.productId,
+              unitPrice: item.price,
+              quantity: item.quantity,
+              categoryId: undefined,
+              categoryIds: undefined,
+            })),
+            userId: customerId,
+            isFirstOrder: false,
+          } as any
+        );
+        if (redeemResult.ok && redeemResult.data?.ok) {
+          // Redemption reconciled
+        } else {
+          console.warn('[voucher] COD redeem failed at order creation:', redeemResult.error || redeemResult.data?.reason);
+        }
+        // Release the temp redemption (idempotent)
+        if (codTempOrderId) {
+          await safeRelease(codTempOrderId);
+        }
+      }
+
       // Fire order_placed notification (non-blocking)
       const codSellerIds = [...new Set(items.map(i => i.sellerId).filter((id): id is string => !!id))];
       const codProductSubtotal = buyerProductSubtotalAmount ?? items.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -1320,7 +1434,7 @@ const CheckoutForm: React.FC<
         buyerPhone: customerPhone || undefined,
         items: items.map(i => ({ name: i.productName, qty: i.quantity, unitPrice: i.price })),
         currency: checkoutCurrency.toUpperCase(),
-        totalPaid: finalTotalAmount,
+        totalPaid: codFinalTotal,
         shippingCharge: finalShippingAmount ?? 0,
         formatPrice,
       });
@@ -1341,7 +1455,7 @@ const CheckoutForm: React.FC<
           order_date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
           customer_name: customerName,
           currency: checkoutCurrency.toUpperCase(),
-          order_total: finalTotalAmount.toFixed(2),
+          order_total: codFinalTotal.toFixed(2),
           payment_method: 'Cash on Delivery',
           carrier: shippingCarrier || undefined,
           service_level: shippingServiceLevel || undefined,
@@ -1370,7 +1484,7 @@ const CheckoutForm: React.FC<
         id: order.id,
         customerId,
         customerEmail,
-        totalAmount: finalTotalAmount,
+        totalAmount: codFinalTotal,
         orderStatus: 'pending',
         paymentStatus: 'pending',
         paymentIntentId: codReference,
@@ -1641,6 +1755,10 @@ const Checkout: React.FC = () => {
   const quoteRequestRef = useRef(0);
   // M7: Track last PI signature to avoid creating orphaned PaymentIntents
   const lastPiSignatureRef = useRef<string | null>(null);
+  // Voucher redemption state (Phase 2 — flag-guarded)
+  const voucherCodeFromLocation = (checkoutData?.voucherCode as string | undefined) || '';
+  const [voucherTempOrderId, setVoucherTempOrderId] = useState<string | null>(null);
+  const [voucherFinalTotal, setVoucherFinalTotal] = useState<number | null>(null);
 
   // Fetch SKU/HSN for display
   useEffect(() => {
@@ -1773,7 +1891,43 @@ const Checkout: React.FC = () => {
         }
 
         const checkoutCurrency = (checkoutData.currency || 'INR').toUpperCase();
-        const billedTotal = liveQuote.totalAmount;
+
+        // ── Phase 2: Voucher redemption before payment (flag-guarded) ──
+        let billedTotal = liveQuote.totalAmount;
+        if (VOUCHER_ENABLED && voucherCodeFromLocation && !voucherTempOrderId) {
+          const tempOrderId = `temp_${crypto.randomUUID()}`;
+          setVoucherTempOrderId(tempOrderId);
+          // Build cart input from checkoutData for validation
+          const cartInput = {
+            currency: checkoutCurrency,
+            shippingFee: liveQuote.shippingAmount,
+            items: checkoutData.items.map((item) => ({
+              productId: item.productId,
+              unitPrice: item.price,
+              quantity: item.quantity,
+              categoryId: undefined,
+              categoryIds: undefined,
+            })),
+            userId: checkoutData.customerId,
+            isFirstOrder: false,
+          };
+          const redeemResult = await safeRedeem(
+            voucherCodeFromLocation,
+            tempOrderId,
+            checkoutData.customerId,
+            cartInput as any
+          );
+          if (cancelled) return;
+          if (redeemResult.ok && redeemResult.data?.ok) {
+            setVoucherFinalTotal(redeemResult.data.finalTotal);
+            billedTotal = redeemResult.data.finalTotal;
+          } else {
+            // Voucher failed — continue without discount, do not break payment
+            console.warn('[voucher] redeem failed before payment:', redeemResult.error || redeemResult.data?.reason);
+            setVoucherTempOrderId(null);
+          }
+        }
+
         const stripeAmount = toStripeAmount(billedTotal, checkoutCurrency);
         if (!Number.isFinite(stripeAmount) || stripeAmount <= 0) {
           throw new Error('Invalid checkout total. Please return to review and try again.');
@@ -1816,7 +1970,7 @@ const Checkout: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [checkoutData, liveQuote, liveQuoteLoading, liveQuoteError, paymentInitRetryToken]);
+  }, [checkoutData, liveQuote, liveQuoteLoading, liveQuoteError, paymentInitRetryToken, voucherCodeFromLocation, voucherTempOrderId]);
 
   // --- Derived values (computed before early returns so hooks below are always called) ---
   // Cash on Delivery is not offered by the web checkout.
@@ -2198,6 +2352,9 @@ const Checkout: React.FC = () => {
               isInternational={isInternational}
               codSurcharge={liveQuote?.codSurcharge ?? 0}
               codPricingLoading={liveQuoteLoading}
+              voucherCode={VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined}
+              voucherFinalTotal={voucherFinalTotal}
+              voucherTempOrderId={voucherTempOrderId}
             />
           </Elements>
         )}

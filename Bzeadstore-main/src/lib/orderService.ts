@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { roundMoney } from '../utils/hardening';
 import { sumSellerOrderTotal } from './orderPricingViews';
+import { safeRelease } from './voucher/service';
 
 const shouldRetryCreateOrderWithoutCountry = (message: string): boolean => {
   const normalized = String(message || '').toLowerCase();
@@ -400,6 +401,8 @@ export async function cancelOrder(input: {
     if (!result || !result.success) {
       return { success: false, error: result?.error || 'Cancellation failed' };
     }
+    // Release voucher redemption for cancelled order (non-blocking, flag-guarded)
+    void safeRelease(orderId);
     return { success: true, error: null };
   }
 
@@ -458,6 +461,9 @@ export async function cancelOrder(input: {
     role,
     note: `Cancelled by ${role}: ${reason}`,
   });
+
+  // Release voucher redemption for cancelled order (non-blocking, flag-guarded)
+  void safeRelease(orderId);
 
   return { success: true, error: null };
 }

@@ -12,9 +12,10 @@ import { ShoppingCart, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
 import { calculateCheckoutPricing, fetchPublicProductPrices, type CheckoutPricingResult } from '../../lib/pricingService';
 import { useDestinationCountry } from '../../hooks/useDestinationCountry';
 import { isNativePlatform } from '../../mobile/nativePlatform';
+import { VOUCHER_ENABLED } from '../../lib/voucher/flag';
 
 export const CartPage: React.FC = () => {
-  const { user, currentAuthUser } = useAuth();
+const { user, currentAuthUser } = useAuth();
   const { items: cartItems, removeFromCart, updateQuantity } = useCart();
   const { formatPrice, convertPrice, currency } = useCurrency();
   const { addToWishlist } = useWishlist();
@@ -24,13 +25,13 @@ export const CartPage: React.FC = () => {
   const [pricing, setPricing] = useState<CheckoutPricingResult | null>(null);
   const [pricingLoading, setPricingLoading] = useState(false);
   const [pricingFailed, setPricingFailed] = useState(false);
-  // publicPriceMap: markup prices from get_public_product_prices RPC (same source as
-  // home page / product details page). This is the single source of truth for display
-  // prices and is NOT affected by the calculateCheckoutPricing country timing issue.
   const [publicPriceMap, setPublicPriceMap] = useState<Record<string, number>>({});
   const [, setPublicPriceLoading] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  // Voucher state
+  const { appliedVoucher, voucherLoading, voucherError, applyVoucher, removeVoucher } = useCart();
+  const [voucherCode, setVoucherCode] = useState('');
 
   useEffect(() => {
     if (!user && !currentAuthUser) {
@@ -205,7 +206,12 @@ export const CartPage: React.FC = () => {
       return;
     }
     localStorage.setItem('beauzead_checkout_selected_cart_ids', JSON.stringify(selectedItemIds));
-    navigate('/checkout/shipping', { state: { selectedCartItemIds: selectedItemIds } });
+    navigate('/checkout/shipping', {
+      state: {
+        selectedCartItemIds: selectedItemIds,
+        voucherCode: appliedVoucher ? appliedVoucher.code : undefined,
+      },
+    });
   };
 
   const isAllSelected = cartItems.length > 0 && selectedItemIds.length === cartItems.length;
@@ -227,6 +233,30 @@ export const CartPage: React.FC = () => {
         ? prev.filter((id) => id !== cartItemId)
         : [...prev, cartItemId]
     );
+  };
+
+  const handleApplyVoucher = async () => {
+    const code = voucherCode.trim();
+    if (!code) return;
+    const cartInput = {
+      currency,
+      shippingFee: 0,
+      items: selectedCartItems.map((item) => ({
+        productId: item.product.id,
+        unitPrice:
+          item.variantPrice ??
+          publicPriceMap[item.product.id] ??
+          pricingByProductId.get(item.product.id)?.publicUnitPrice ??
+          item.product.price,
+        quantity: item.quantity,
+        categoryId: (item.product as any)?.category_id || undefined,
+        categoryIds: (item.product as any)?.category_ids || undefined,
+      })),
+      userId: user?.id || currentAuthUser?.userId || undefined,
+      isFirstOrder: false,
+    };
+    await applyVoucher(code, cartInput);
+    setVoucherCode('');
   };
 
   /* ─── Compute display subtotal from selected items (L1: convert each to user currency) ─── */
@@ -470,6 +500,51 @@ export const CartPage: React.FC = () => {
                   <span>Estimated Total</span>
                   <span>{selectedCartItems.length > 0 ? formatPrice(displaySubtotal, currency) : '—'}</span>
                 </div>
+
+                {appliedVoucher && (
+                  <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                    <span>Discount ({appliedVoucher.code})</span>
+                    <span>-{formatPrice(appliedVoucher.discountAmount, currency)}</span>
+                  </div>
+                )}
+                {appliedVoucher?.freeShipping && (
+                  <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                    <span>Free Shipping</span>
+                    <span>-{formatPrice(displaySubtotal > 0 ? 0 : 0, currency)}</span>
+                  </div>
+                )}
+                {voucherError && (
+                  <div className="bg-[#fff1f0] border border-[#ffd0cc] rounded-[8px] px-3 py-2 mb-2 text-[12px] text-[#b12704]">
+                    {voucherError}
+                  </div>
+                )}
+                {VOUCHER_ENABLED && (
+                  <div className="relative mb-3">
+                    <input
+                      type="text"
+                      placeholder="Have a coupon code?"
+                      value={voucherCode}
+                      onChange={(e) => setVoucherCode(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleApplyVoucher()}
+                      className="w-full px-3 py-2.5 border border-[#ddd] rounded-[8px] text-[13px] focus:ring-2 focus:ring-[#ff9900] focus:border-[#ff9900] outline-none"
+                    />
+                    <button
+                      onClick={handleApplyVoucher}
+                      disabled={voucherLoading || !voucherCode.trim()}
+                      className="absolute right-1 top-1 py-1.5 px-3 bg-[#ff9900] text-white rounded-[8px] text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#e88700] transition-colors"
+                    >
+                      {voucherLoading ? '…' : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {appliedVoucher && (
+                  <button
+                    onClick={removeVoucher}
+                    className="w-full py-1.5 px-3 border border-[#ddd] rounded-[8px] text-[12px] text-[#555] bg-transparent hover:bg-[#f5f5f5] transition-colors mb-1"
+                  >
+                    Remove coupon
+                  </button>
+                )}
 
                 <button
                   onClick={handleCheckout}
