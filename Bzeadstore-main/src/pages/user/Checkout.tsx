@@ -117,6 +117,9 @@ type CheckoutResultState = {
   totalAmount: number;
   currency: string;
   failureReason?: string;
+  voucherCode?: string;
+  voucherDiscountAmount?: number | null;
+  voucherFreeShipping?: boolean;
 };
 
 interface ShippingAddr {
@@ -517,6 +520,8 @@ const CheckoutForm: React.FC<
     voucherCode?: string;
     voucherFinalTotal?: number | null;
     voucherTempOrderId?: string | null;
+    voucherDiscountAmount?: number | null;
+    voucherFreeShipping?: boolean;
   }
 > = ({
   items,
@@ -552,6 +557,8 @@ const CheckoutForm: React.FC<
   voucherCode,
   voucherFinalTotal,
   voucherTempOrderId,
+  voucherDiscountAmount,
+  voucherFreeShipping,
 }) => {
   const { clearCart } = useCart();
   const stripe = useStripe();
@@ -1150,8 +1157,11 @@ const CheckoutForm: React.FC<
             paymentIntentId,
             orderId: String(order.id),
             items: checkoutResultItems,
-            totalAmount,
+            totalAmount: voucherFinalTotal ?? totalAmount,
             currency: checkoutCurrency,
+            voucherCode: VOUCHER_ENABLED && voucherCode ? voucherCode : undefined,
+            voucherDiscountAmount: voucherDiscountAmount,
+            voucherFreeShipping: voucherFreeShipping,
           };
 
           clearCheckoutCartState();
@@ -1752,13 +1762,15 @@ const Checkout: React.FC = () => {
   // and the PaymentIntent creation effect without leaving the page. Lets users
   // recover from transient backend / network failures on slow mobile links.
   const [paymentInitRetryToken, setPaymentInitRetryToken] = useState(0);
+  // Voucher redemption state (Phase 2 — flag-guarded)
+  const [voucherTempOrderId, setVoucherTempOrderId] = useState<string | null>(null);
+  const [voucherFinalTotal, setVoucherFinalTotal] = useState<number | null>(null);
+  const [voucherDiscountAmount, setVoucherDiscountAmount] = useState<number | null>(null);
+  const [voucherFreeShipping, setVoucherFreeShipping] = useState<boolean>(false);
   const quoteRequestRef = useRef(0);
   // M7: Track last PI signature to avoid creating orphaned PaymentIntents
   const lastPiSignatureRef = useRef<string | null>(null);
-  // Voucher redemption state (Phase 2 — flag-guarded)
   const voucherCodeFromLocation = (checkoutData?.voucherCode as string | undefined) || '';
-  const [voucherTempOrderId, setVoucherTempOrderId] = useState<string | null>(null);
-  const [voucherFinalTotal, setVoucherFinalTotal] = useState<number | null>(null);
 
   // Fetch SKU/HSN for display
   useEffect(() => {
@@ -1920,6 +1932,8 @@ const Checkout: React.FC = () => {
           if (cancelled) return;
           if (redeemResult.ok && redeemResult.data?.ok) {
             setVoucherFinalTotal(redeemResult.data.finalTotal);
+            setVoucherDiscountAmount(redeemResult.data.discountAmount);
+            setVoucherFreeShipping(redeemResult.data.freeShipping);
             billedTotal = redeemResult.data.finalTotal;
           } else {
             // Voucher failed — continue without discount, do not break payment
@@ -2355,6 +2369,8 @@ const Checkout: React.FC = () => {
               voucherCode={VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined}
               voucherFinalTotal={voucherFinalTotal}
               voucherTempOrderId={voucherTempOrderId}
+              voucherDiscountAmount={voucherDiscountAmount}
+              voucherFreeShipping={voucherFreeShipping}
             />
           </Elements>
         )}

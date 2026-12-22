@@ -199,6 +199,21 @@ export const VoucherListFiltersSchema = z.object({
 });
 export type VoucherListFilters = z.infer<typeof VoucherListFiltersSchema>;
 
+export type AvailableVoucher = {
+  code: string;
+  name: string;
+  description: string;
+  type: string;
+  value: number;
+  max_discount_amount?: number;
+  currency: string;
+  discount_amount: number;
+  free_shipping: boolean;
+  final_total: number;
+  hint?: string | null;
+  reason?: string | null;
+};
+
 // ── Safe wrapper result ─────────────────────────────────────────────
 
 export interface SafeResult<T = unknown> {

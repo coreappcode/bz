@@ -12,6 +12,7 @@ export type {
   VoucherCreate,
   VoucherUpdate,
   VoucherListFilters,
+  AvailableVoucher,
   SafeResult,
 } from './types';
 export * from './service';

@@ -13,6 +13,7 @@ import {
   type VoucherListFilters,
   type VoucherCreate,
   type VoucherUpdate,
+  type AvailableVoucher,
   type SafeResult,
 } from './types';
 import { VOUCHER_ENABLED } from './flag';
@@ -158,6 +159,21 @@ export async function safeRelease(
   } catch (err) {
     console.warn('[voucher] safeRelease failed:', err instanceof Error ? err.message : err);
     return { ok: false, error: 'Voucher release unavailable' };
+  }
+}
+
+/** availableVouchers: lists vouchers usable for the current cart (flag-guarded). */
+export async function availableVouchers(
+  cart: VoucherCartInput,
+): Promise<SafeResult<AvailableVoucher[]>> {
+  const flag = requireFlag<AvailableVoucher[]>();
+  if (flag) return flag;
+  try {
+    const result = await voucherRepository.getAvailableVouchers(cart);
+    if (result.error) return { ok: false, error: result.error };
+    return { ok: true, data: result.data?.vouchers ?? [] };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Available vouchers unavailable' };
   }
 }
 

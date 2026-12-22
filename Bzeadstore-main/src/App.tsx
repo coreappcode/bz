@@ -483,6 +483,27 @@ const SellerAuthRouteGuard: React.FC<{ children: React.ReactNode }> = ({ childre
 function App() {
   const isOnline = useOnlineStatus();
 
+  // ── Dedicated voucher link support ──
+  // Opening the site with ?voucher=CODE stores the code in session storage
+  // and removes the parameter from the visible URL. The cart/checkout pages
+  // read it from session storage and pre-fill/apply it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const voucherCode = params.get('voucher');
+    if (voucherCode && voucherCode.trim()) {
+      try {
+        sessionStorage.setItem('bz_voucher_code', voucherCode.trim());
+      } catch {
+        /* sessionStorage unavailable — ignore */
+      }
+      // Remove the parameter from the visible URL without reloading
+      params.delete('voucher');
+      const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+      window.history.replaceState({}, '', newUrl);
+    }
+  }, []);
+
   if (!isOnline) {
     return <OfflineScreen />;
   }

@@ -16,6 +16,7 @@ import type {
   VoucherListFilters,
   VoucherCreate,
   VoucherUpdate,
+  AvailableVoucher,
 } from './types';
 
 type RpcResult<T = unknown> = { data: T | null; error: string | null };
@@ -91,6 +92,14 @@ export async function releaseVoucher(orderId: string): Promise<RpcResult<{ ok: b
   const { data, error } = await supabase.rpc('voucher_release', { p_order_id: orderId });
   if (error) return { data: null, error: rpcError(error) };
   return { data: (data as { ok: boolean; released: boolean }) || null, error: null };
+}
+
+/** Customer: list vouchers available for the current cart. */
+export async function getAvailableVouchers(cart: VoucherCartInput): Promise<RpcResult<{ ok: boolean; vouchers: AvailableVoucher[] }>> {
+  VoucherCartInputSchema.parse(cart);
+  const { data, error } = await supabase.rpc('voucher_available', { p_cart: cart });
+  if (error) return { data: null, error: rpcError(error) };
+  return { data: (data as { ok: boolean; vouchers: AvailableVoucher[] }) || null, error: null };
 }
 
 /** Admin: create a voucher. */

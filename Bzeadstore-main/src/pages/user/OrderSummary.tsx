@@ -852,14 +852,22 @@ const OrderSummaryPage: React.FC = () => {
               {!minimumOrderNotMet && (
                 <div className="border-t-2 border-[#ddd] pt-3 mt-3 mb-4">
                   {appliedVoucher && VOUCHER_ENABLED && (
-                    <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
-                      <span>Discount ({appliedVoucher.code})</span>
-                      <span>-{formatCurrency(appliedVoucher.discountAmount, pricing?.currency || 'INR')}</span>
-                    </div>
+                    <>
+                      <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                        <span>Discount ({appliedVoucher.code})</span>
+                        <span>-{formatCurrency(appliedVoucher.discountAmount, pricing?.currency || 'INR')}</span>
+                      </div>
+                      {appliedVoucher.freeShipping && (
+                        <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                          <span>Free Shipping</span>
+                          <span>-{formatCurrency(0, pricing?.currency || 'INR')}</span>
+                        </div>
+                      )}
+                    </>
                   )}
                   <div className="flex justify-between text-[18px] font-bold text-[#b12704]">
                     <span>Order Total</span>
-                    <span>{formatCurrency(calculateTotal(), pricing?.currency || 'INR')}</span>
+                    <span>{formatCurrency(appliedVoucher ? appliedVoucher.finalTotal : calculateTotal(), pricing?.currency || 'INR')}</span>
                   </div>
                 </div>
               )}
