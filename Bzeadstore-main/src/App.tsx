@@ -151,6 +151,10 @@ const AdminAddressManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('
 const ShippingManagementPage = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/ShippingManagementPage'));
 const CategoryManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/CategoryManagement'));
 const AdminSellerWarehouses = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/AdminSellerWarehouses'));
+const VoucherManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherManagement'));
+const VoucherCampaigns = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherCampaigns'));
+const VoucherDetails = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherDetails'));
+const VoucherForm = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherForm'));
 
 
 // Public pages
@@ -659,6 +663,13 @@ function App() {
                     <Route path="/admin/banners" element={<BannerManagement />} />
                     <Route path="/admin/categories" element={<CategoryManagement />} />
                     <Route path="/admin/seller-warehouses" element={<AdminSellerWarehouses />} />
+                    
+                    {/* Voucher routes — fixed paths before /:id */}
+                    <Route path="/admin/vouchers" element={<VoucherManagement />} />
+                    <Route path="/admin/vouchers/campaigns" element={<VoucherCampaigns />} />
+                    <Route path="/admin/vouchers/new" element={<VoucherForm />} />
+                    <Route path="/admin/vouchers/:id" element={<VoucherDetails />} />
+                    <Route path="/admin/vouchers/:id/edit" element={<VoucherForm />} />
 
                   </Route>
                     </>

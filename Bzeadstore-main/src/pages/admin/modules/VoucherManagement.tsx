@@ -1,0 +1,505 @@
+import {
+  useCallback, useEffect, useMemo, useRef, useState,
+} from 'react';
+import {
+  Plus, Search, Filter, Trash2, RefreshCw, ChevronLeft, ChevronRight,
+  Pause, Play, Edit, Copy, Download, FileText,
+} from 'lucide-react';
+import { TableSkeleton } from '../../../components/common/Skeleton';
+import {
+  adminListVouchers, adminPauseVoucher, adminActivateVoucher,
+  adminDeleteVoucher, adminBulkGenerateVouchers,
+  type VoucherListFilters,
+  type Voucher,
+} from '../../../lib/voucher';
+
+const STATUS_COLORS: Record<string, string> = {
+  DRAFT: 'bg-gray-100 text-gray-700',
+  ACTIVE: 'bg-green-100 text-green-700',
+  PAUSED: 'bg-amber-100 text-amber-700',
+  EXPIRED: 'bg-red-100 text-red-700',
+};
+
+const TYPE_LABELS: Record<string, string> = {
+  PERCENTAGE: 'Percentage',
+  FIXED_AMOUNT: 'Fixed Amount',
+  FREE_SHIPPING: 'Free Shipping',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Draft',
+  ACTIVE: 'Active',
+  PAUSED: 'Paused',
+  EXPIRED: 'Expired',
+};
+
+const SORT_OPTIONS = [
+  { value: 'createdAt', label: 'Created' },
+  { value: 'code', label: 'Code' },
+  { value: 'name', label: 'Name' },
+  { value: 'status', label: 'Status' },
+  { value: 'type', label: 'Type' },
+  { value: 'currency', label: 'Currency' },
+  { value: 'campaign', label: 'Campaign' },
+  { value: 'startsAt', label: 'Starts At' },
+  { value: 'expiresAt', label: 'Expires At' },
+];
+
+export default function VoucherManagement() {
+  const [vouchers, setVouchers] = useState<Voucher[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [limit] = useState(20);
+  const [filters, setFilters] = useState<VoucherListFilters>({
+    page: 1, limit: 20, sort: 'createdAt', order: 'desc',
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [bulkResult, setBulkResult] = useState<{ created: number; duplicates: number; requested: number } | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  const loadVouchers = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await adminListVouchers({ ...filters, page });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setVouchers(result.data?.data ?? []);
+      setTotal(result.data?.total ?? 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load vouchers');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page]);
+
+  useEffect(() => {
+    loadVouchers();
+  }, [loadVouchers]);
+
+  const handleFilterChange = (key: string, value: string) => {
+    setPage(1);
+    setFilters(prev => ({ ...prev, [key]: value, page: 1 }));
+  };
+
+  const handleSort = (sort: string) => {
+    setFilters(prev => {
+      const order = prev.sort === sort && prev.order === 'asc' ? 'desc' : 'asc';
+      return { ...prev, sort, order, page: 1 };
+    });
+  };
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    setFilters(prev => ({ ...prev, page: newPage }));
+  };
+
+  const handlePause = async (id: string) => {
+    setSaving(true);
+    try {
+      const result = await adminPauseVoucher(id);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSuccessMsg(`Voucher paused`);
+      await loadVouchers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Pause failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleActivate = async (id: string) => {
+    setSaving(true);
+    try {
+      const result = await adminActivateVoucher(id);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSuccessMsg(`Voucher activated`);
+      await loadVouchers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Activate failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm('Delete this voucher? This cannot be undone.')) return;
+    setSaving(true);
+    try {
+      const result = await adminDeleteVoucher(id);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setSuccessMsg(`Voucher deleted`);
+      await loadVouchers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleBulkGenerate = async () => {
+    const count = window.prompt('How many unique codes to generate? (max 5000)', '5');
+    if (!count) return;
+    const n = parseInt(count, 10);
+    if (!Number.isFinite(n) || n < 1 || n > 5000) {
+      setError('Please enter a number between 1 and 5000');
+      return;
+    }
+    const prefix = window.prompt('Code prefix (optional, e.g. BLK):', '');
+    const name = window.prompt('Voucher name (optional):', '');
+    const type = window.prompt('Type (PERCENTAGE, FIXED_AMOUNT, FREE_SHIPPING):', 'PERCENTAGE');
+    const value = window.prompt('Value (percent 1-100, or fixed amount):', '10');
+    const currency = window.prompt('Currency (e.g. GBP, INR):', 'GBP');
+
+    setBulkLoading(true);
+    setError(null);
+    try {
+      const result = await adminBulkGenerateVouchers({
+        prefix: prefix?.trim() || undefined,
+        name: name?.trim() || undefined,
+        type: type?.trim() as any,
+        value: value ? parseInt(value, 10) : undefined,
+        currency: currency?.trim() || 'GBP',
+      }, n);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setBulkResult(result.data);
+      setSuccessMsg(`Generated ${result.data?.created ?? 0} codes`);
+      await loadVouchers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk generate failed');
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const clearBulkResult = () => setBulkResult(null);
+  const clearSuccess = () => setSuccessMsg(null);
+  const clearError = () => setError(null);
+
+  const totalPages = Math.ceil(total / limit);
+
+  const filteredVouchers = useMemo(() => vouchers, [vouchers]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4 sm:space-y-6" role="status" aria-live="polite">
+        <span className="sr-only">Loading vouchers…</span>
+        <TableSkeleton rows={6} columns={8} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      {/* ── header ─────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <Tag className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" />
+            Vouchers
+          </h1>
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
+            Manage discount codes. Hidden from customers when the voucher feature is disabled.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={handleBulkGenerate}
+            disabled={bulkLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-60"
+          >
+            <Download className="w-4 h-4" /> Bulk Generate
+          </button>
+          <button
+            onClick={() => {}}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700"
+          >
+            <Plus className="w-4 h-4" /> Create Voucher
+          </button>
+        </div>
+      </div>
+
+      {/* ── success banner ─────────────────────────────────── */}
+      {successMsg && (
+        <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-2.5 text-green-700 text-sm flex items-center justify-between">
+          <span>{successMsg}</span>
+          <button onClick={clearSuccess} className="text-green-400 hover:text-green-600"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* ── error banner ───────────────────────────────────── */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-red-700 text-sm flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={clearError} className="text-red-400 hover:text-red-600"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* ── bulk result ────────────────────────────────────── */}
+      {bulkResult && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 text-blue-700 text-sm flex items-center justify-between">
+          <span>
+            Bulk generate: <strong>{bulkResult.created}</strong> created,
+            <strong>{bulkResult.duplicates}</strong> duplicates skipped
+            {bulkResult.duplicates > 0 ? ` of <strong>{bulkResult.requested}</strong> requested` : ''}
+          </span>
+          <button onClick={clearBulkResult} className="text-blue-400 hover:text-blue-600"><X className="w-4 h-4" /></button>
+        </div>
+      )}
+
+      {/* ── filters ────────────────────────────────────────── */}
+      <div className="bg-white border border-gray-200 rounded-lg p-4 sm:p-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="flex items-center gap-2">
+            <Search className="w-4 h-4 text-gray-400 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search code or name…"
+              value={filters.search ?? ''}
+              onChange={e => handleFilterChange('search', e.target.value)}
+              className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-gray-500 shrink-0">Status</label>
+            <select
+              value={filters.status?.[0] ?? ''}
+              onChange={e => {
+                const v = e.target.value;
+                setFilters(prev => ({
+                  ...prev,
+                  status: v ? [v as any] : [],
+                  page: 1,
+                }));
+              }}
+              className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+            >
+              <option value="">All statuses</option>
+              <option value="DRAFT">Draft</option>
+              <option value="ACTIVE">Active</option>
+              <option value="PAUSED">Paused</option>
+              <option value="EXPIRED">Expired</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-gray-500 shrink-0">Type</label>
+            <select
+              value={filters.type?.[0] ?? ''}
+              onChange={e => {
+                const v = e.target.value;
+                setFilters(prev => ({
+                  ...prev,
+                  type: v ? [v as any] : [],
+                  page: 1,
+                }));
+              }}
+              className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+            >
+              <option value="">All types</option>
+              <option value="PERCENTAGE">Percentage</option>
+              <option value="FIXED_AMOUNT">Fixed Amount</option>
+              <option value="FREE_SHIPPING">Free Shipping</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs font-medium text-gray-500 shrink-0">Campaign</label>
+            <input
+              type="text"
+              placeholder="Campaign…"
+              value={filters.campaign ?? ''}
+              onChange={e => handleFilterChange('campaign', e.target.value)}
+              className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* ── table ──────────────────────────────────────────── */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50 border-b border-gray-200">
+            <tr>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('code')}>
+                Code <SortIndicator sort={filters.sort} order={filters.order} field="code" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('name')}>
+                Name <SortIndicator sort={filters.sort} order={filters.order} field="name" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('type')}>
+                Type <SortIndicator sort={filters.sort} order={filters.order} field="type" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('currency')}>
+                Currency <SortIndicator sort={filters.sort} order={filters.order} field="currency" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('status')}>
+                Status <SortIndicator sort={filters.sort} order={filters.order} field="status" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('campaign')}>
+                Campaign <SortIndicator sort={filters.sort} order={filters.order} field="campaign" />
+              </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 text-right">Uses</th>
+              <th className="px-4 py-3 font-semibold text-gray-600 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {filteredVouchers.length === 0 && (
+              <tr>
+                <td colSpan="8" className="px-4 py-10 text-center text-gray-400">
+                  No vouchers found.
+                </td>
+              </tr>
+            )}
+            {filteredVouchers.map(voucher => (
+              <tr key={voucher.id} className="hover:bg-gray-50">
+                <td className="px-4 py-3 font-mono text-sm">
+                  {voucher.code}
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  {voucher.name || '—'}
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  <span className="text-xs font-medium text-gray-600">{TYPE_LABELS[voucher.type]}</span>
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  {voucher.currency}
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[voucher.status]}`}>
+                    {STATUS_LABELS[voucher.status]}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  {voucher.campaign || '—'}
+                </td>
+                <td className="px-4 py-3 text-sm text-right">
+                  {voucher.usageLimitTotal ? `${voucher.stats?.totalRedemptions ?? 0} / ${voucher.usageLimitTotal}` : voucher.stats?.totalRedemptions ?? 0}
+                </td>
+                <td className="px-4 py-3 text-sm text-right">
+                  <div className="flex items-center justify-end gap-1.5">
+                    {voucher.status === 'ACTIVE' ? (
+                      <button
+                        onClick={() => handlePause(voucher.id)}
+                        disabled={saving}
+                        className="p-1.5 rounded hover:bg-amber-50 text-amber-600 disabled:opacity-50"
+                        title="Pause"
+                        aria-label={`Pause ${voucher.code}`}
+                      >
+                        <Pause className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleActivate(voucher.id)}
+                        disabled={saving}
+                        className="p-1.5 rounded hover:bg-green-50 text-green-600 disabled:opacity-50"
+                        title="Activate"
+                        aria-label={`Activate ${voucher.code}`}
+                      >
+                        <Play className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {}}
+                      className="p-1.5 rounded hover:bg-blue-50 text-blue-600"
+                      title="Edit"
+                      aria-label={`Edit ${voucher.code}`}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setDeleteConfirmId(voucher.id)}
+                      className="p-1.5 rounded hover:bg-red-50 text-red-600"
+                      title="Delete"
+                      aria-label={`Delete ${voucher.code}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* ── pagination ─────────────────────────────────────── */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs text-gray-500">
+            Showing <strong>{((page - 1) * limit) + 1}</strong> to{' '}
+            <strong>{Math.min(page * limit, total)}</strong> of <strong>{total}</strong>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => page > 1 && handlePageChange(page - 1)}
+              disabled={page === 1}
+              className="px-2.5 py-1.5 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => page < totalPages && handlePageChange(page + 1)}
+              disabled={page === totalPages}
+              className="px-2.5 py-1.5 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── delete confirmation ────────────────────────────── */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 z-[10001] bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-[12px] p-5 sm:p-6 max-w-sm w-full shadow-xl border border-gray-200">
+            <h3 className="text-[17px] font-bold text-gray-900 mb-2">Delete Voucher</h3>
+            <p className="text-[14px] text-gray-500 mb-6">
+              Are you sure you want to delete this voucher? This cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setDeleteConfirmId(null)}
+                className="flex-1 px-4 py-2.5 border border-gray-300 rounded-[10px] text-gray-700 text-[14px] font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => { setDeleteConfirmId(null); void handleDelete(deleteConfirmId); }}
+                className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-[10px] text-[14px] font-semibold hover:bg-red-700 transition-colors disabled:opacity-60"
+                disabled={saving}
+              >
+                {saving ? 'Deleting…' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SortIndicator({ sort, order, field }: { sort: string; order: string; field: string }) {
+  if (sort !== field) return <></>;
+  return (
+    <span className="ml-1 text-xs">
+      {order === 'asc' ? ' ▲' : ' ▼'}
+    </span>
+  );
+}
