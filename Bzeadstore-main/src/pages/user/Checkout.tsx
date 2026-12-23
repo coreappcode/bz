@@ -15,6 +15,7 @@ import {
   getStripe,
   createPaymentIntent,
   toStripeAmount,
+  fromStripeAmount,
 } from '../../lib/stripeService';
 import { fetchMultiSellerTat, checkDeliveryServiceability } from '../../lib/tatService';
 import { calculateDestinationCheckoutPricing, type DestinationCheckoutPricing } from '../../lib/checkoutPricingService';
@@ -518,9 +519,11 @@ const CheckoutForm: React.FC<
     actualShippingCost?: number;
     platformShippingMargin?: number;
     voucherCode?: string;
-    voucherFinalTotal?: number | null;
+    _voucherFinalTotal?: number | null;
     voucherDiscountAmount?: number | null;
     voucherFreeShipping?: boolean;
+    /** Amount in the smallest currency unit that Stripe will actually charge (server-authoritative). */
+    chargedAmount?: number | null;
   }
 > = ({
   items,
@@ -539,6 +542,7 @@ const CheckoutForm: React.FC<
   notes,
   currency: checkoutCurrency = 'INR',
   paymentIntentId,
+  chargedAmount,
   onSuccess,
   onCancel: _onCancel,
   productMeta,
@@ -554,7 +558,7 @@ const CheckoutForm: React.FC<
   shippingRateId,
   shippingProvider,
   voucherCode,
-  voucherFinalTotal,
+  _voucherFinalTotal,
   voucherDiscountAmount,
   voucherFreeShipping,
 }) => {
@@ -997,7 +1001,9 @@ const CheckoutForm: React.FC<
           removeTempPendingOrder(paymentIntentId);
 
           // ── Phase 2: Reconcile voucher redemption with the real order ──
-          let finalChargeAmount = totalAmount;
+          // The amount Stripe already charged is authoritative (server-returned from
+          // create-payment-intent). A voucher redeem failure after payment must NOT
+          // change the recorded payment amount.
           if (VOUCHER_ENABLED && voucherCode) {
             const cartInput = {
               currency: checkoutCurrency,
@@ -1020,16 +1026,22 @@ const CheckoutForm: React.FC<
             );
             if (redeemResult.ok && redeemResult.data?.ok) {
               // Redemption recorded against the real order. Discount applied.
-              finalChargeAmount = redeemResult.data.finalTotal;
             } else {
-              // Redeem failed — do not keep the discount. Recalculate without it.
-              console.warn('[voucher] redeem failed at order creation:', redeemResult.error || redeemResult.data?.reason);
-              setError('Voucher could not be applied. You will be charged the full amount. Please retry if you believe this is an error.');
-              finalChargeAmount = totalAmount;
+              // Redeem failed after the customer already paid the discounted amount.
+              // Do NOT change the recorded payment, do NOT auto-refund or re-charge.
+              console.error('[voucher] redeem failed after payment for order', order.id, ':', redeemResult.error || redeemResult.data?.reason);
+              try {
+                const existingNotes = notes || '';
+                const chargedDisplay = chargedAmount != null ? fromStripeAmount(chargedAmount, checkoutCurrency) : totalAmount;
+                const note = existingNotes + '\n[VOUCHER_REDEEM_FAILED] Voucher code "' + voucherCode + '" could not be redeemed after payment. Amount charged: ' + fmtCurrency(chargedDisplay, checkoutCurrency) + '.';
+                await supabase.from('orders').update({ notes: note }).eq('id', order.id);
+              } catch (noteErr) {
+                console.error('[voucher] failed to write redeem-failure note on order', order.id, ':', noteErr);
+              }
             }
           }
 
-          // Record payment
+          // Record payment at the amount Stripe actually charged (server-authoritative).
           const { error: paymentRecordErr } = await supabase
             .from('payment_intents')
             .upsert(
@@ -1037,7 +1049,7 @@ const CheckoutForm: React.FC<
                 order_id: order.id,
                 stripe_payment_intent_id: paymentIntentId,
                 status: paymentIntent.status,
-                amount: finalChargeAmount,
+                amount: chargedAmount != null ? fromStripeAmount(chargedAmount, checkoutCurrency) : totalAmount,
                 currency: checkoutCurrency.toLowerCase(),
               },
               { onConflict: 'stripe_payment_intent_id' },
@@ -1145,7 +1157,7 @@ const CheckoutForm: React.FC<
             paymentIntentId,
             orderId: String(order.id),
             items: checkoutResultItems,
-            totalAmount: voucherFinalTotal ?? totalAmount,
+            totalAmount: chargedAmount != null ? fromStripeAmount(chargedAmount, checkoutCurrency) : totalAmount,
             currency: checkoutCurrency,
             voucherCode: VOUCHER_ENABLED && voucherCode ? voucherCode : undefined,
             voucherDiscountAmount: voucherDiscountAmount,
@@ -1727,6 +1739,8 @@ const Checkout: React.FC = () => {
   const { rates, formatPrice } = useCurrency();
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [paymentIntentId, setPaymentIntentId] = useState<string | null>(null);
+  /** Amount in the smallest currency unit that Stripe will actually charge (server-authoritative when a voucher is applied). */
+  const [chargedAmount, setChargedAmount] = useState<number | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveQuoteError, setLiveQuoteError] = useState<string | null>(null);
@@ -1885,53 +1899,19 @@ const Checkout: React.FC = () => {
 
         const checkoutCurrency = (checkoutData.currency || 'INR').toUpperCase();
 
-        // ── Phase 2: Voucher validate before payment (read-only, flag-guarded) ──
-        // No redemption is created before payment. We only preview the discount.
-        if (VOUCHER_ENABLED && voucherCodeFromLocation) {
-          const cartInput = {
-            currency: checkoutCurrency,
-            shippingFee: liveQuote.shippingAmount,
-            items: checkoutData.items.map((item) => ({
-              productId: item.productId,
-              unitPrice: item.price,
-              quantity: item.quantity,
-              categoryId: undefined,
-              categoryIds: undefined,
-            })),
-            userId: checkoutData.customerId,
-            isFirstOrder: false,
-          };
-          const validateResult = await safeValidate(voucherCodeFromLocation, cartInput as any, checkoutData.customerId);
-          if (cancelled) return;
-          if (validateResult.ok && validateResult.data?.valid) {
-            setVoucherFinalTotal(validateResult.data.finalTotal);
-            setVoucherDiscountAmount(validateResult.data.discountAmount);
-            setVoucherFreeShipping(validateResult.data.freeShipping);
-          } else {
-            console.warn('[voucher] validate failed before payment:', validateResult.error || validateResult.data?.reason);
-            setVoucherFinalTotal(null);
-            setVoucherDiscountAmount(null);
-            setVoucherFreeShipping(false);
-          }
-        }
-
-        // Charge the full order total via Stripe. A discounted amount is never
-        // charged before a redemption is recorded against the real order.
-        const stripeAmount = toStripeAmount(totalAmount, checkoutCurrency);
-        if (!Number.isFinite(stripeAmount) || stripeAmount <= 0) {
-          throw new Error('Invalid checkout total. Please return to review and try again.');
-        }
-
-        // M7: Skip if PI already exists for same amount+currency (avoid orphaned intents)
-        const piSignature = `${stripeAmount}-${checkoutCurrency}`;
-        if (lastPiSignatureRef.current === piSignature && clientSecret) {
-          setLoading(false);
-          return;
-        }
+        // Build cart items for server-side voucher validation (prices in smallest currency unit).
+        const cartItems = checkoutData.items.map((item) => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPrice: toStripeAmount(item.price, checkoutCurrency),
+        }));
 
         const result = await createPaymentIntent({
-          amount: stripeAmount,
+          amount: toStripeAmount(totalAmount, checkoutCurrency), // full total; ignored server-side when a voucher is applied
           currency: checkoutCurrency.toLowerCase(),
+          voucherCode: VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined,
+          cartItems,
+          shippingFee: toStripeAmount(liveQuote.shippingAmount, checkoutCurrency),
           metadata: {
             customer_id: checkoutData.customerId,
             customer_email: checkoutData.customerEmail,
@@ -1940,8 +1920,24 @@ const Checkout: React.FC = () => {
         });
 
         if (!cancelled) {
+          const serverAmount = result.amount;
+          if (!Number.isFinite(serverAmount) || serverAmount <= 0) {
+            throw new Error('Invalid checkout total. Please return to review and try again.');
+          }
+
+          // M7: Skip if PI already exists for same amount+currency (avoid orphaned intents)
+          const piSignature = `${serverAmount}-${checkoutCurrency}`;
+          if (lastPiSignatureRef.current === piSignature && clientSecret) {
+            setLoading(false);
+            return;
+          }
+
           setClientSecret(result.clientSecret);
           setPaymentIntentId(result.paymentIntentId);
+          setChargedAmount(serverAmount);
+          setVoucherFinalTotal(serverAmount);
+          setVoucherDiscountAmount(result.discountAmount);
+          setVoucherFreeShipping(result.freeShipping);
           lastPiSignatureRef.current = piSignature;
         }
       } catch (err) {
@@ -1959,7 +1955,7 @@ const Checkout: React.FC = () => {
     return () => {
       cancelled = true;
     };
-    }, [checkoutData, liveQuote, liveQuoteLoading, liveQuoteError, paymentInitRetryToken, voucherCodeFromLocation]);
+  }, [checkoutData, liveQuote, liveQuoteLoading, liveQuoteError, paymentInitRetryToken, voucherCodeFromLocation]);
 
   // --- Derived values (computed before early returns so hooks below are always called) ---
   // Cash on Delivery is not offered by the web checkout.
@@ -2342,9 +2338,10 @@ const Checkout: React.FC = () => {
               codSurcharge={liveQuote?.codSurcharge ?? 0}
               codPricingLoading={liveQuoteLoading}
               voucherCode={VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined}
-              voucherFinalTotal={voucherFinalTotal}
+              _voucherFinalTotal={voucherFinalTotal}
               voucherDiscountAmount={voucherDiscountAmount}
               voucherFreeShipping={voucherFreeShipping}
+              chargedAmount={chargedAmount}
             />
           </Elements>
         )}

@@ -24,17 +24,33 @@ export function getStripe(): Promise<Stripe | null> {
 }
 
 interface CreatePaymentIntentParams {
-  /** Amount in the smallest currency unit (e.g. cents for USD, paise for INR) */
+  /** Amount in the smallest currency unit (e.g. cents for USD, paise for INR). Ignored when a voucher is applied. */
   amount: number;
   /** ISO 4217 currency code, lowercase (e.g. 'usd', 'inr') */
   currency: string;
   /** Optional metadata to attach to the PaymentIntent */
   metadata?: Record<string, string>;
+  /** Optional voucher code to validate and apply server-side */
+  voucherCode?: string;
+  /** Cart items used for server-side voucher price lookup */
+  cartItems?: Array<{ productId: string; quantity: number }>;
+  /** Shipping fee in smallest currency unit */
+  shippingFee?: number;
 }
 
 interface PaymentIntentResult {
   clientSecret: string;
   paymentIntentId: string;
+  /** Amount in the smallest currency unit that Stripe will actually charge */
+  amount: number;
+  /** Discount amount in the smallest currency unit (0 if no voucher applied) */
+  discountAmount: number;
+  /** Whether free shipping was applied by the voucher */
+  freeShipping: boolean;
+  /** Whether a voucher was successfully applied */
+  voucherApplied: boolean;
+  /** Reason the voucher was not applied (only when voucherApplied is false) */
+  voucherReason?: string;
 }
 
 const extractFunctionErrorMessage = async (error: any): Promise<string> => {

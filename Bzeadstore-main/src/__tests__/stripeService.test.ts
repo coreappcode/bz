@@ -1,5 +1,29 @@
-import { describe, it, expect } from 'vitest';
-import { toStripeAmount, fromStripeAmount } from '../lib/stripeService';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { toStripeAmount, fromStripeAmount, createPaymentIntent } from '../lib/stripeService';
+
+vi.stubEnv('VITE_STRIPE_PUBLISHABLE_KEY', 'pk_test_123');
+
+const mocks = vi.hoisted(() => ({
+  refreshSession: vi.fn(),
+  getSession: vi.fn(),
+  invoke: vi.fn(),
+  fetch: vi.fn(),
+}));
+
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    auth: {
+      refreshSession: mocks.refreshSession,
+      getSession: mocks.getSession,
+    },
+    functions: {
+      invoke: mocks.invoke,
+    },
+  },
+}));
+
+// Replace global fetch so the dev path in createPaymentIntent returns a mocked Response
+const originalFetch = globalThis.fetch;
 
 describe('toStripeAmount', () => {
   it('converts USD dollars to cents', () => {
@@ -50,5 +74,132 @@ describe('fromStripeAmount', () => {
     const stripe = toStripeAmount(original, 'EUR');
     const back = fromStripeAmount(stripe, 'EUR');
     expect(back).toBe(original);
+  });
+});
+
+describe('createPaymentIntent', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mocks.refreshSession.mockReset();
+    mocks.getSession.mockReset();
+    mocks.invoke.mockReset();
+    mocks.fetch.mockReset();
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+    // Intercept fetch so the dev path returns a mocked Response
+    (globalThis as any).fetch = mocks.fetch;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    (globalThis as any).fetch = originalFetch;
+  });
+
+  it('passes voucherCode, cartItems, and shippingFee to the backend', async () => {
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
+      clientSecret: 'pi_123_secret_abc',
+      paymentIntentId: 'pi_123',
+      amount: 9000,
+      discountAmount: 1000,
+      freeShipping: false,
+      voucherApplied: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await createPaymentIntent({
+      amount: 10000,
+      currency: 'INR',
+      voucherCode: 'SAVE10',
+      cartItems: [{ productId: 'p1', quantity: 2 }],
+      shippingFee: 500,
+      metadata: { customer_id: 'u1' },
+    });
+
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      '/api/create-payment-intent',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: 10000,
+          currency: 'INR',
+          voucherCode: 'SAVE10',
+          cartItems: [{ productId: 'p1', quantity: 2 }],
+          shippingFee: 500,
+          metadata: { customer_id: 'u1' },
+        }),
+      }),
+    );
+  });
+
+  it('returns server-authoritative amount, discount, and voucherApplied flag', async () => {
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
+      clientSecret: 'pi_123_secret_abc',
+      paymentIntentId: 'pi_123',
+      amount: 9000,
+      discountAmount: 1000,
+      freeShipping: false,
+      voucherApplied: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const result = await createPaymentIntent({
+      amount: 10000,
+      currency: 'INR',
+      voucherCode: 'SAVE10',
+      cartItems: [{ productId: 'p1', quantity: 2 }],
+      shippingFee: 500,
+    });
+
+    expect(result.amount).toBe(9000);
+    expect(result.discountAmount).toBe(1000);
+    expect(result.freeShipping).toBe(false);
+    expect(result.voucherApplied).toBe(true);
+    expect(result.clientSecret).toBe('pi_123_secret_abc');
+    expect(result.paymentIntentId).toBe('pi_123');
+  });
+
+  it('returns voucherApplied false when voucher is not applied', async () => {
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
+      clientSecret: 'pi_123_secret_abc',
+      paymentIntentId: 'pi_123',
+      amount: 10000,
+      discountAmount: 0,
+      freeShipping: false,
+      voucherApplied: false,
+      voucherReason: 'Voucher not valid',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const result = await createPaymentIntent({
+      amount: 10000,
+      currency: 'INR',
+      voucherCode: 'INVALID',
+      cartItems: [{ productId: 'p1', quantity: 2 }],
+    });
+
+    expect(result.voucherApplied).toBe(false);
+    expect(result.voucherReason).toBe('Voucher not valid');
+    expect(result.amount).toBe(10000);
+    expect(result.discountAmount).toBe(0);
+  });
+
+  it('works without voucherCode (no voucher applied)', async () => {
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
+      clientSecret: 'pi_123_secret_abc',
+      paymentIntentId: 'pi_123',
+      amount: 10000,
+      discountAmount: 0,
+      freeShipping: false,
+      voucherApplied: false,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const result = await createPaymentIntent({
+      amount: 10000,
+      currency: 'INR',
+      cartItems: [{ productId: 'p1', quantity: 2 }],
+    });
+
+    expect(result.voucherApplied).toBe(false);
+    expect(result.amount).toBe(10000);
+    const body = JSON.parse(mocks.fetch.mock.calls[0][1].body as string);
+    expect(body.voucherCode).toBeUndefined();
   });
 });
