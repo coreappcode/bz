@@ -97,7 +97,7 @@ describe('createPaymentIntent', () => {
 
   it('passes voucherCode, cartItems, and shippingFee to the backend', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
-      clientSecret: 'pi_123_secret_abc',
+      clientSecret: 'mock-client-secret-value',
       paymentIntentId: 'pi_123',
       amount: 9000,
       discountAmount: 1000,
@@ -133,7 +133,7 @@ describe('createPaymentIntent', () => {
 
   it('returns server-authoritative amount, discount, and voucherApplied flag', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
-      clientSecret: 'pi_123_secret_abc',
+      clientSecret: 'mock-client-secret-value',
       paymentIntentId: 'pi_123',
       amount: 9000,
       discountAmount: 1000,
@@ -153,13 +153,13 @@ describe('createPaymentIntent', () => {
     expect(result.discountAmount).toBe(1000);
     expect(result.freeShipping).toBe(false);
     expect(result.voucherApplied).toBe(true);
-    expect(result.clientSecret).toBe('pi_123_secret_abc');
+    expect(result.clientSecret).toBe('mock-client-secret-value');
     expect(result.paymentIntentId).toBe('pi_123');
   });
 
   it('returns voucherApplied false when voucher is not applied', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
-      clientSecret: 'pi_123_secret_abc',
+      clientSecret: 'mock-client-secret-value',
       paymentIntentId: 'pi_123',
       amount: 10000,
       discountAmount: 0,
@@ -183,7 +183,7 @@ describe('createPaymentIntent', () => {
 
   it('works without voucherCode (no voucher applied)', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
-      clientSecret: 'pi_123_secret_abc',
+      clientSecret: 'mock-client-secret-value',
       paymentIntentId: 'pi_123',
       amount: 10000,
       discountAmount: 0,
@@ -205,7 +205,7 @@ describe('createPaymentIntent', () => {
 
   it('sends the full order total (same as main) when no voucher fields are present', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
-      clientSecret: 'pi_123_secret_abc',
+      clientSecret: 'mock-client-secret-value',
       paymentIntentId: 'pi_123',
       amount: 10000,
       discountAmount: 0,
