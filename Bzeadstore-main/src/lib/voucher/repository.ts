@@ -235,19 +235,35 @@ export async function bulkGenerateVouchers(
 export async function listCampaigns(): Promise<RpcResult<{ ok: boolean; campaigns: unknown[] }>> {
   const { data, error } = await supabase.rpc('voucher_campaign_summary', {});
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; campaigns: unknown[] }) || null, error: null };
+  const raw = (data as { ok: boolean; campaigns: unknown[] }) || null;
+  // Convert money columns to rupees at the boundary; never throw on null/missing list.
+  const campaigns = (raw?.campaigns ?? []).map((c: any) => ({
+    ...c,
+    total_discount_amount: c.total_discount_amount != null
+      ? fromStripeAmount(c.total_discount_amount, 'INR')
+      : 0,
+  }));
+  return {
+    data: {
+      ok: raw?.ok ?? false,
+      campaigns,
+    },
+    error: null,
+  };
 }
 
 /** Admin: campaign codes as CSV. */
 export async function getCampaignCodesCsv(campaign: string): Promise<RpcResult<{ ok: boolean; csv: string }>> {
   const { data, error } = await supabase.rpc('voucher_campaign_codes_csv', { p_campaign: campaign });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; csv: string }) || null, error: null };
+  const raw = (data as { ok: boolean; csv: string }) || null;
+  return { data: { ok: raw?.ok ?? false, csv: raw?.csv ?? '' }, error: null };
 }
 
 /** Admin: campaign redemptions as CSV. */
 export async function getCampaignRedemptionsCsv(campaign: string): Promise<RpcResult<{ ok: boolean; csv: string }>> {
   const { data, error } = await supabase.rpc('voucher_campaign_redemptions_csv', { p_campaign: campaign });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; csv: string }) || null, error: null };
+  const raw = (data as { ok: boolean; csv: string }) || null;
+  return { data: { ok: raw?.ok ?? false, csv: raw?.csv ?? '' }, error: null };
 }

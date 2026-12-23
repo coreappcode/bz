@@ -299,7 +299,7 @@ export async function adminListCampaigns(): Promise<SafeResult<{ ok: boolean; ca
   const flag = requireFlag<{ ok: boolean; campaigns: unknown[] }>();
   if (flag) return flag;
   try {
-    const result = await voucherRepository.listCampaigns();
+    const result = await withTimeout(voucherRepository.listCampaigns(), VOUCHER_TIMEOUT_MS);
     if (result.error) return { ok: false, error: result.error };
     return { ok: true, data: result.data };
   } catch (err) {
@@ -311,7 +311,7 @@ export async function adminGetCampaignCodesCsv(campaign: string): Promise<SafeRe
   const flag = requireFlag<{ ok: boolean; csv: string }>();
   if (flag) return flag;
   try {
-    const result = await voucherRepository.getCampaignCodesCsv(campaign);
+    const result = await withTimeout(voucherRepository.getCampaignCodesCsv(campaign), VOUCHER_TIMEOUT_MS);
     if (result.error) return { ok: false, error: result.error };
     return { ok: true, data: result.data };
   } catch (err) {
@@ -323,7 +323,7 @@ export async function adminGetCampaignRedemptionsCsv(campaign: string): Promise<
   const flag = requireFlag<{ ok: boolean; csv: string }>();
   if (flag) return flag;
   try {
-    const result = await voucherRepository.getCampaignRedemptionsCsv(campaign);
+    const result = await withTimeout(voucherRepository.getCampaignRedemptionsCsv(campaign), VOUCHER_TIMEOUT_MS);
     if (result.error) return { ok: false, error: result.error };
     return { ok: true, data: result.data };
   } catch (err) {

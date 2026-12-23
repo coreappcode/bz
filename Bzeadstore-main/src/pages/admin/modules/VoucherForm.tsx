@@ -52,14 +52,6 @@ export default function VoucherForm() {
 
   const [immutableFields, setImmutableFields] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (isEdit && id) {
-      loadVoucher(id);
-    } else {
-      setLoading(false);
-    }
-  }, [isEdit, id]);
-
   const loadVoucher = async (voucherId: string) => {
     setLoading(true);
     setError(null);
@@ -116,6 +108,14 @@ export default function VoucherForm() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (isEdit && id) {
+      loadVoucher(id);
+    } else {
+      setLoading(false);
+    }
+  }, [isEdit, id]);
 
   const handleInputChange = (key: string, value: unknown) => {
     setForm(prev => ({ ...prev, [key]: value }));

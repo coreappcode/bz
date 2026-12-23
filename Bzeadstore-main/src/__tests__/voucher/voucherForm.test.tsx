@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
@@ -77,8 +76,8 @@ describe('VoucherForm currency conversion', () => {
   it('submits 500 min order as 50000 paise on create', async () => {
     mockAdminCreateVoucher.mockResolvedValue({
       ok: true,
-      data: { id: 'v1', code: 'TEST50' },
-      error: null,
+      data: { ok: true, id: 'v1', code: 'TEST50' },
+      error: undefined,
     });
 
     renderCreate();
@@ -104,15 +103,15 @@ describe('VoucherForm currency conversion', () => {
   });
 
   it('loads a voucher with 50000 paise showing 500 rupees', async () => {
-    mockAdminGetVoucherDetails.mockResolvedValue({ ok: true, data: baseDetails, error: null });
+    mockAdminGetVoucherDetails.mockResolvedValue({ ok: true, data: baseDetails, error: undefined });
 
     renderEdit();
 
     await waitFor(() =>
-      expect(String(screen.getByPlaceholderText('0').value)).toBe('500')
+      expect(String((screen.getByPlaceholderText('0') as HTMLInputElement).value)).toBe('500')
     );
     await waitFor(() =>
-      expect(String(screen.getByPlaceholderText('e.g. 500').value)).toBe('500')
+      expect(String((screen.getByPlaceholderText('e.g. 500') as HTMLInputElement).value)).toBe('500')
     );
   });
 });

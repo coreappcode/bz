@@ -2,13 +2,14 @@ import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  Plus, Search, Filter, Trash2, RefreshCw, ChevronLeft, ChevronRight,
+  Plus, Search, Filter, Trash2, ChevronLeft, ChevronRight,
   Pause, Play, Edit, Copy, Download, FileText,
 } from 'lucide-react';
 import { TableSkeleton } from '../../../components/common/Skeleton';
+import BulkGenerateDialog from './BulkGenerateDialog';
 import {
   adminListVouchers, adminPauseVoucher, adminActivateVoucher,
-  adminDeleteVoucher, adminBulkGenerateVouchers,
+  adminDeleteVoucher,
   type VoucherListFilters,
   type Voucher,
 } from '../../../lib/voucher';
@@ -57,8 +58,7 @@ export default function VoucherManagement() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [bulkLoading, setBulkLoading] = useState(false);
-  const [bulkResult, setBulkResult] = useState<{ created: number; duplicates: number; requested: number } | null>(null);
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const loadVouchers = useCallback(async () => {
@@ -152,45 +152,15 @@ export default function VoucherManagement() {
     }
   };
 
-  const handleBulkGenerate = async () => {
-    const count = window.prompt('How many unique codes to generate? (max 5000)', '5');
-    if (!count) return;
-    const n = parseInt(count, 10);
-    if (!Number.isFinite(n) || n < 1 || n > 5000) {
-      setError('Please enter a number between 1 and 5000');
-      return;
-    }
-    const prefix = window.prompt('Code prefix (optional, e.g. BLK):', '');
-    const name = window.prompt('Voucher name (optional):', '');
-    const type = window.prompt('Type (PERCENTAGE, FIXED_AMOUNT, FREE_SHIPPING):', 'PERCENTAGE');
-    const value = window.prompt('Value (percent 1-100, or fixed amount):', '10');
-    const currency = window.prompt('Currency (e.g. GBP, INR):', 'GBP');
+  const openBulkDialog = () => setBulkDialogOpen(true);
+  const closeBulkDialog = () => setBulkDialogOpen(false);
 
-    setBulkLoading(true);
-    setError(null);
-    try {
-      const result = await adminBulkGenerateVouchers({
-        prefix: prefix?.trim() || undefined,
-        name: name?.trim() || undefined,
-        type: type?.trim() as any,
-        value: value ? parseInt(value, 10) : undefined,
-        currency: currency?.trim() || 'GBP',
-      }, n);
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setBulkResult(result.data);
-      setSuccessMsg(`Generated ${result.data?.created ?? 0} codes`);
-      await loadVouchers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bulk generate failed');
-    } finally {
-      setBulkLoading(false);
-    }
+  const handleBulkSuccess = (result: { created: number; duplicates: number; requested: number }) => {
+    setSuccessMsg(`Generated ${result.created} codes${result.duplicates > 0 ? ` (${result.duplicates} duplicates skipped)` : ''}`);
+    closeBulkDialog();
+    void loadVouchers();
   };
 
-  const clearBulkResult = () => setBulkResult(null);
   const clearSuccess = () => setSuccessMsg(null);
   const clearError = () => setError(null);
 
@@ -222,8 +192,8 @@ export default function VoucherManagement() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={handleBulkGenerate}
-            disabled={bulkLoading}
+            onClick={openBulkDialog}
+            disabled={bulkDialogOpen}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-60"
           >
             <Download className="w-4 h-4" /> Bulk Generate
@@ -250,18 +220,6 @@ export default function VoucherManagement() {
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-red-700 text-sm flex items-center justify-between">
           <span>{error}</span>
           <button onClick={clearError} className="text-red-400 hover:text-red-600"><X className="w-4 h-4" /></button>
-        </div>
-      )}
-
-      {/* ── bulk result ────────────────────────────────────── */}
-      {bulkResult && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 text-blue-700 text-sm flex items-center justify-between">
-          <span>
-            Bulk generate: <strong>{bulkResult.created}</strong> created,
-            <strong>{bulkResult.duplicates}</strong> duplicates skipped
-            {bulkResult.duplicates > 0 ? ` of <strong>{bulkResult.requested}</strong> requested` : ''}
-          </span>
-          <button onClick={clearBulkResult} className="text-blue-400 hover:text-blue-600"><X className="w-4 h-4" /></button>
         </div>
       )}
 
@@ -491,6 +449,11 @@ export default function VoucherManagement() {
           </div>
         </div>
       )}
+      <BulkGenerateDialog
+        open={bulkDialogOpen}
+        onClose={closeBulkDialog}
+        onSuccess={handleBulkSuccess}
+      />
     </div>
   );
 }
