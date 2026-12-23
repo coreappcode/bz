@@ -111,7 +111,7 @@ begin
       return jsonb_build_object('valid', false, 'discount_amount', 0, 'free_shipping', false, 'final_total', 0, 'reason', 'PRODUCT_INACTIVE');
     end if;
 
-    v_line_total := (v_price)::bigint * v_quantity;
+    v_line_total := round(v_price * 100)::bigint * v_quantity;
 
     if public.voucher_item_eligible(v_voucher.id, v_product_id, v_category_id, v_category_ids) then
       v_eligible_subtotal := v_eligible_subtotal + v_line_total;
@@ -225,6 +225,9 @@ begin
     limit 1;
 
     if found and v_existing.status in ('RESERVED', 'REDEEMED') then
+      if auth.role() <> 'service_role' and v_existing.user_id <> v_user_id then
+        raise exception 'redemption for this order belongs to a different user';
+      end if;
       return jsonb_build_object(
         'ok', true,
         'discount_amount', v_existing.discount_amount,
