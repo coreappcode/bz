@@ -768,7 +768,24 @@ end;
 $$;
 
 -- ── 8. Grants / revokes ──
-revoke execute on all functions in schema public from public, anon;
+revoke execute on function public.voucher_available(jsonb) from public, anon;
+revoke execute on function public.voucher_bulk_generate(jsonb, integer) from public, anon;
+revoke execute on function public.voucher_campaign_codes_csv(text) from public, anon;
+revoke execute on function public.voucher_campaign_redemptions_csv(text) from public, anon;
+revoke execute on function public.voucher_campaign_summary() from public, anon;
+revoke execute on function public.voucher_csv_cell(text) from public, anon;
+revoke execute on function public.voucher_admin_activate(uuid) from public, anon;
+revoke execute on function public.voucher_admin_create(jsonb) from public, anon;
+revoke execute on function public.voucher_admin_delete(uuid) from public, anon;
+revoke execute on function public.voucher_admin_details(uuid) from public, anon;
+revoke execute on function public.voucher_admin_list(jsonb) from public, anon;
+revoke execute on function public.voucher_admin_pause(uuid) from public, anon;
+revoke execute on function public.voucher_admin_update(uuid, jsonb) from public, anon;
+revoke execute on function public.voucher_compute_discount(text, bigint, bigint, bigint, bigint) from public, anon;
+revoke execute on function public.voucher_item_eligible(uuid, uuid, text, text[]) from public, anon;
+revoke execute on function public.voucher_validate(text, jsonb, uuid) from public, anon;
+revoke execute on function public.voucher_release(uuid) from public, anon;
+revoke execute on function public.voucher_redeem(text, uuid, uuid, jsonb) from public, anon;
 
 grant execute on function public.voucher_validate(text, jsonb, uuid) to authenticated;
 grant execute on function public.voucher_redeem(text, uuid, uuid, jsonb) to authenticated;
@@ -787,6 +804,23 @@ grant execute on function public.voucher_campaign_summary() to authenticated;
 grant execute on function public.voucher_campaign_codes_csv(text) to authenticated;
 grant execute on function public.voucher_campaign_redemptions_csv(text) to authenticated;
 
-grant execute on all functions in schema public to service_role;
+grant execute on function public.voucher_available(jsonb) to service_role;
+grant execute on function public.voucher_bulk_generate(jsonb, integer) to service_role;
+grant execute on function public.voucher_campaign_codes_csv(text) to service_role;
+grant execute on function public.voucher_campaign_redemptions_csv(text) to service_role;
+grant execute on function public.voucher_campaign_summary() to service_role;
+grant execute on function public.voucher_csv_cell(text) to service_role;
+grant execute on function public.voucher_admin_activate(uuid) to service_role;
+grant execute on function public.voucher_admin_create(jsonb) to service_role;
+grant execute on function public.voucher_admin_delete(uuid) to service_role;
+grant execute on function public.voucher_admin_details(uuid) to service_role;
+grant execute on function public.voucher_admin_list(jsonb) to service_role;
+grant execute on function public.voucher_admin_pause(uuid) to service_role;
+grant execute on function public.voucher_admin_update(uuid, jsonb) to service_role;
+grant execute on function public.voucher_compute_discount(text, bigint, bigint, bigint, bigint) to service_role;
+grant execute on function public.voucher_item_eligible(uuid, uuid, text, text[]) to service_role;
+grant execute on function public.voucher_validate(text, jsonb, uuid) to service_role;
+grant execute on function public.voucher_release(uuid) to service_role;
+grant execute on function public.voucher_redeem(text, uuid, uuid, jsonb) to service_role;
 
 commit;
