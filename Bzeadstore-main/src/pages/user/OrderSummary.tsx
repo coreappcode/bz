@@ -13,7 +13,6 @@ import {
 import { fetchPublicProductPrices } from '../../lib/pricingService';
 import { supabase } from '../../lib/supabase';
 import { formatCurrency, isExchangeRateUnavailable } from '../../utils/currency';
-import { fromStripeAmount } from '../../lib/stripeService';
 import { fetchMultiSellerTat, checkDeliveryServiceability } from '../../lib/tatService';
 import { Footer } from '../../components/layout/Footer';
 import { VOUCHER_ENABLED } from '../../lib/voucher/flag';
@@ -856,7 +855,7 @@ const OrderSummaryPage: React.FC = () => {
                     <>
                       <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
                         <span>Discount ({appliedVoucher.code})</span>
-                        <span>-{formatCurrency(fromStripeAmount(appliedVoucher.discountAmount, appliedVoucher.currency), appliedVoucher.currency)}</span>
+                        <span>-{formatCurrency(appliedVoucher.discountAmount, appliedVoucher.currency)}</span>
                       </div>
                       {appliedVoucher.freeShipping && (
                         <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">

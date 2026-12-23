@@ -52,7 +52,7 @@ export default function VoucherRedemptionsTable({ redemptions, total = 0, _page 
                     {r.customer_name || r.customer_email || r.user_id}
                   </td>
                   <td className="px-4 py-3 text-sm text-right">
-                    -{(r.discount_amount / 100).toFixed(2)} {r.currency}
+                    -{r.discount_amount.toFixed(2)} {r.currency}
                   </td>
                   <td className="px-4 py-3 text-sm capitalize">{r.status}</td>
                   <td className="px-4 py-3 text-sm">{formatDate(r.created_at)}</td>

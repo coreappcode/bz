@@ -1,7 +1,10 @@
 /**
  * Voucher types + zod validation.
  *
- * Money is always an integer in the smallest currency unit (pence/paise/cents).
+ * Money from the server (RPC responses) is an integer in the smallest
+ * currency unit (pence/paise/cents). The voucher repository converts
+ * server paise to display rupees at the boundary via fromStripeAmount, so
+ * everything the UI receives from src/lib/voucher is in rupees/display units.
  * IDs are strings; numeric IDs are converted at the boundary with String(id).
  */
 import { z } from 'zod';

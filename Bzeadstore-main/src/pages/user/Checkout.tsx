@@ -1935,9 +1935,13 @@ const Checkout: React.FC = () => {
 
           setClientSecret(result.clientSecret);
           setPaymentIntentId(result.paymentIntentId);
+          // chargedAmount is in paise (smallest currency unit) from Stripe;
+          // converted to rupees with fromStripeAmount at display/payment-record points.
           setChargedAmount(serverAmount);
           setVoucherFinalTotal(serverAmount);
-          setVoucherDiscountAmount(result.discountAmount);
+          // result.discountAmount comes from the create-payment-intent edge
+          // function (paise), not from the src/lib/voucher boundary (rupees).
+          setVoucherDiscountAmount(fromStripeAmount(result.discountAmount, checkoutCurrency));
           setVoucherFreeShipping(result.freeShipping);
           lastPiSignatureRef.current = piSignature;
         }

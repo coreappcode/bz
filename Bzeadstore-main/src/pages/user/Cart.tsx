@@ -13,7 +13,6 @@ import { calculateCheckoutPricing, fetchPublicProductPrices, type CheckoutPricin
 import { useDestinationCountry } from '../../hooks/useDestinationCountry';
 import { isNativePlatform } from '../../mobile/nativePlatform';
 import { VOUCHER_ENABLED, availableVouchers, type AvailableVoucher } from '../../lib/voucher';
-import { fromStripeAmount } from '../../lib/stripeService';
 
 export const CartPage: React.FC = () => {
 const { user, currentAuthUser } = useAuth();
@@ -589,7 +588,7 @@ const { user, currentAuthUser } = useAuth();
                   <>
                     <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
                       <span>Discount ({appliedVoucher.code})</span>
-                      <span>-{formatPrice(fromStripeAmount(appliedVoucher.discountAmount, appliedVoucher.currency), appliedVoucher.currency)}</span>
+                      <span>-{formatPrice(appliedVoucher.discountAmount, appliedVoucher.currency)}</span>
                     </div>
                     {appliedVoucher.freeShipping && (
                       <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">

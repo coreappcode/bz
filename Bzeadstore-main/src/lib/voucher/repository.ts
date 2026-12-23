@@ -8,6 +8,7 @@
  * Error style matches the rest of the repo: { data, error }.
  */
 import { supabase } from '../supabase';
+import { fromStripeAmount } from '../stripeService';
 import { VoucherCartInputSchema } from './types';
 import type {
   Voucher,
@@ -42,7 +43,18 @@ export async function validateVoucher(
     p_user_id: userId ?? null,
   });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as DiscountResult) || null, error: null };
+  const raw = (data as DiscountResult) || null;
+  // Convert server paise/minor units to display rupees at the boundary.
+  return {
+    data: raw
+      ? {
+          ...raw,
+          discountAmount: fromStripeAmount(raw.discountAmount, cart.currency),
+          finalTotal: fromStripeAmount(raw.finalTotal, cart.currency),
+        }
+      : null,
+    error: null,
+  };
 }
 
 /**
@@ -76,9 +88,9 @@ export async function redeemVoucher(
     data: raw
       ? {
           ok: raw.ok,
-          discountAmount: raw.discountAmount,
+          discountAmount: fromStripeAmount(raw.discountAmount, cart.currency),
           freeShipping: raw.freeShipping,
-          finalTotal: raw.finalTotal,
+          finalTotal: fromStripeAmount(raw.finalTotal, cart.currency),
           redemptionId: raw.redemption_id,
           idempotent: raw.idempotent,
           reason: raw.reason,
@@ -100,7 +112,19 @@ export async function getAvailableVouchers(cart: VoucherCartInput): Promise<RpcR
   VoucherCartInputSchema.parse(cart);
   const { data, error } = await supabase.rpc('voucher_available', { p_cart: cart });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; vouchers: AvailableVoucher[] }) || null, error: null };
+  const raw = (data as { ok: boolean; vouchers: AvailableVoucher[] }) || null;
+  // Convert server paise/minor units to display rupees at the boundary.
+  return {
+    data: {
+      ok: raw.ok,
+      vouchers: raw.vouchers.map((v) => ({
+        ...v,
+        discount_amount: fromStripeAmount(v.discount_amount, v.currency),
+        final_total: fromStripeAmount(v.final_total, v.currency),
+      })),
+    },
+    error: null,
+  };
 }
 
 /** Admin: create a voucher. */
@@ -172,7 +196,18 @@ export async function getVoucherRedemptions(
     p_limit: limit,
   });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as VoucherRedemptionList) || null, error: null };
+  const raw = (data as VoucherRedemptionList) || null;
+  // Convert server paise/minor units to display rupees at the boundary.
+  return {
+    data: {
+      ...raw,
+      data: raw.data.map((r) => ({
+        ...r,
+        discount_amount: fromStripeAmount(r.discount_amount, r.currency),
+      })),
+    },
+    error: null,
+  };
 }
 
 /** Admin: bulk-generate N unique codes from a template. */
