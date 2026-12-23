@@ -30,7 +30,7 @@ export default function VoucherDetails() {
     try {
       const result = await adminGetVoucherDetails(id);
       if (result.error) { setError(result.error); setLoading(false); return; }
-      if (!result.data.ok) { setError(result.data.error as string || 'Voucher not found'); setLoading(false); return; }
+      if (!result.data || !result.data.ok) { setError(result.data?.error as string || 'Voucher not found'); setLoading(false); return; }
       setVoucher(result.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load voucher details');

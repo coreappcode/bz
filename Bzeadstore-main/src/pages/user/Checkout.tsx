@@ -519,7 +519,6 @@ const CheckoutForm: React.FC<
     actualShippingCost?: number;
     platformShippingMargin?: number;
     voucherCode?: string;
-    _voucherFinalTotal?: number | null;
     voucherDiscountAmount?: number | null;
     voucherFreeShipping?: boolean;
     /** Amount in the smallest currency unit that Stripe will actually charge (server-authoritative). */
@@ -558,7 +557,6 @@ const CheckoutForm: React.FC<
   shippingRateId,
   shippingProvider,
   voucherCode,
-  _voucherFinalTotal,
   voucherDiscountAmount,
   voucherFreeShipping,
 }) => {
@@ -1759,7 +1757,6 @@ const Checkout: React.FC = () => {
   // recover from transient backend / network failures on slow mobile links.
   const [paymentInitRetryToken, setPaymentInitRetryToken] = useState(0);
   // Voucher redemption state (Phase 2 — flag-guarded)
-  const [voucherFinalTotal, setVoucherFinalTotal] = useState<number | null>(null);
   const [voucherDiscountAmount, setVoucherDiscountAmount] = useState<number | null>(null);
   const [voucherFreeShipping, setVoucherFreeShipping] = useState<boolean>(false);
   const quoteRequestRef = useRef(0);
@@ -1899,20 +1896,27 @@ const Checkout: React.FC = () => {
 
         const checkoutCurrency = (checkoutData.currency || 'INR').toUpperCase();
 
-        // Build cart items for server-side voucher validation (product prices
-        // are read server-side from the products table; client unit prices are
-        // not trusted since migration 20261223000001_voucher_redeem_price_lookup).
-        const cartItems = checkoutData.items.map((item) => ({
-          productId: item.productId,
-          quantity: item.quantity,
-        }));
+        const billedTotal = liveQuote?.totalAmount ?? checkoutData.totalAmount;
+        const stripeAmount = toStripeAmount(billedTotal, checkoutCurrency);
+        if (!Number.isFinite(stripeAmount) || stripeAmount <= 0) {
+          throw new Error('Invalid checkout total. Please return to review and try again.');
+        }
 
         const result = await createPaymentIntent({
-          amount: toStripeAmount(totalAmount, checkoutCurrency), // full total; ignored server-side when a voucher is applied
+          amount: stripeAmount, // full total; ignored server-side when a voucher is applied
           currency: checkoutCurrency.toLowerCase(),
-          voucherCode: VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined,
-          cartItems,
-          shippingFee: toStripeAmount(liveQuote.shippingAmount, checkoutCurrency),
+          // Voucher fields are only sent when the feature flag is on, so that
+          // with VITE_VOUCHER_ENABLED off the request matches main exactly.
+          ...(VOUCHER_ENABLED
+            ? {
+                voucherCode: voucherCodeFromLocation || undefined,
+                cartItems: checkoutData.items.map((item) => ({
+                  productId: item.productId,
+                  quantity: item.quantity,
+                })),
+                shippingFee: toStripeAmount(liveQuote.shippingAmount, checkoutCurrency),
+              }
+            : {}),
           metadata: {
             customer_id: checkoutData.customerId,
             customer_email: checkoutData.customerEmail,
@@ -1938,7 +1942,6 @@ const Checkout: React.FC = () => {
           // chargedAmount is in paise (smallest currency unit) from Stripe;
           // converted to rupees with fromStripeAmount at display/payment-record points.
           setChargedAmount(serverAmount);
-          setVoucherFinalTotal(serverAmount);
           // result.discountAmount comes from the create-payment-intent edge
           // function (paise), not from the src/lib/voucher boundary (rupees).
           setVoucherDiscountAmount(fromStripeAmount(result.discountAmount, checkoutCurrency));
@@ -2343,7 +2346,6 @@ const Checkout: React.FC = () => {
               codSurcharge={liveQuote?.codSurcharge ?? 0}
               codPricingLoading={liveQuoteLoading}
               voucherCode={VOUCHER_ENABLED && voucherCodeFromLocation ? voucherCodeFromLocation : undefined}
-              _voucherFinalTotal={voucherFinalTotal}
               voucherDiscountAmount={voucherDiscountAmount}
               voucherFreeShipping={voucherFreeShipping}
               chargedAmount={chargedAmount}

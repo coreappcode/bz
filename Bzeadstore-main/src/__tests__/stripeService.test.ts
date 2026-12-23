@@ -202,4 +202,33 @@ describe('createPaymentIntent', () => {
     const body = JSON.parse(mocks.fetch.mock.calls[0][1].body as string);
     expect(body.voucherCode).toBeUndefined();
   });
+
+  it('sends the full order total (same as main) when no voucher fields are present', async () => {
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
+      clientSecret: 'pi_123_secret_abc',
+      paymentIntentId: 'pi_123',
+      amount: 10000,
+      discountAmount: 0,
+      freeShipping: false,
+      voucherApplied: false,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    const totalAmount = 100; // INR rupees
+    const expectedStripeAmount = toStripeAmount(totalAmount, 'INR'); // 10000 paise
+
+    await createPaymentIntent({
+      amount: expectedStripeAmount,
+      currency: 'INR',
+      metadata: { customer_id: 'u1' },
+    });
+
+    const body = JSON.parse(mocks.fetch.mock.calls[0][1].body as string);
+    // With VOUCHER_ENABLED off, the amount must be the full total (main behavior),
+    // and no voucher/cart/shipping fields should be sent.
+    expect(body.amount).toBe(expectedStripeAmount);
+    expect(body.amount).toBe(toStripeAmount(totalAmount, 'INR'));
+    expect(body.voucherCode).toBeUndefined();
+    expect(body.cartItems).toBeUndefined();
+    expect(body.shippingFee).toBeUndefined();
+  });
 });

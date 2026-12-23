@@ -1,9 +1,9 @@
 import {
-  useCallback, useEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useMemo, useState,
 } from 'react';
 import {
-  Plus, Search, Filter, Trash2, ChevronLeft, ChevronRight,
-  Pause, Play, Edit, Copy, Download, FileText,
+  Plus, Search, Trash2, ChevronLeft, ChevronRight,
+  Pause, Play, Edit, Download, Tag, X,
 } from 'lucide-react';
 import { TableSkeleton } from '../../../components/common/Skeleton';
 import BulkGenerateDialog from './BulkGenerateDialog';
@@ -33,18 +33,6 @@ const STATUS_LABELS: Record<string, string> = {
   PAUSED: 'Paused',
   EXPIRED: 'Expired',
 };
-
-const SORT_OPTIONS = [
-  { value: 'createdAt', label: 'Created' },
-  { value: 'code', label: 'Code' },
-  { value: 'name', label: 'Name' },
-  { value: 'status', label: 'Status' },
-  { value: 'type', label: 'Type' },
-  { value: 'currency', label: 'Currency' },
-  { value: 'campaign', label: 'Campaign' },
-  { value: 'startsAt', label: 'Starts At' },
-  { value: 'expiresAt', label: 'Expires At' },
-];
 
 export default function VoucherManagement() {
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
@@ -320,7 +308,7 @@ export default function VoucherManagement() {
           <tbody className="divide-y divide-gray-100">
             {filteredVouchers.length === 0 && (
               <tr>
-                <td colSpan="8" className="px-4 py-10 text-center text-gray-400">
+                <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
                   No vouchers found.
                 </td>
               </tr>
@@ -348,7 +336,7 @@ export default function VoucherManagement() {
                   {voucher.campaign || '—'}
                 </td>
                 <td className="px-4 py-3 text-sm text-right">
-                  {voucher.usageLimitTotal ? `${voucher.stats?.totalRedemptions ?? 0} / ${voucher.usageLimitTotal}` : voucher.stats?.totalRedemptions ?? 0}
+                  {voucher.usageLimitTotal ? `${0} / ${voucher.usageLimitTotal}` : 0}
                 </td>
                 <td className="px-4 py-3 text-sm text-right">
                   <div className="flex items-center justify-end gap-1.5">

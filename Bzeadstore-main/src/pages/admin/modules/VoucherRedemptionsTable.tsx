@@ -13,7 +13,7 @@ interface VoucherRedemptionsTableProps {
   limit?: number;
 }
 
-export default function VoucherRedemptionsTable({ redemptions, total = 0, _page = 1, _limit = 20 }: VoucherRedemptionsTableProps) {
+export default function VoucherRedemptionsTable({ redemptions, total = 0 }: VoucherRedemptionsTableProps) {
   return (
     <div className="bg-white border border-gray-200 rounded-lg">
       <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">

@@ -1,9 +1,9 @@
 import {
-  useCallback, useEffect, useRef, useState,
+  useEffect, useState,
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Check, Plus, Save, X, Clock, Calendar, Hash, Link, Trash2,
+  ArrowLeft, Save, X,
 } from 'lucide-react';
 import { VoucherType } from '../../../lib/voucher/types';
 import {
@@ -12,24 +12,18 @@ import {
 } from '../../../lib/voucher';
 import { toStripeAmount, fromStripeAmount } from '../../../lib/stripeService';
 
-const TYPE_LABELS: Record<string, string> = {
-  PERCENTAGE: 'Percentage',
-  FIXED_AMOUNT: 'Fixed Amount',
-  FREE_SHIPPING: 'Free Shipping',
-};
-
 export default function VoucherForm() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = Boolean(id);
 
-  const [mode, setMode] = useState<'create' | 'edit'>(isEdit ? 'edit' : 'create');
+  const [mode] = useState<'create' | 'edit'>(isEdit ? 'edit' : 'create');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const [form, setForm] = useState<VoucherCreate | VoucherUpdate>({
+  const [form, setForm] = useState<VoucherCreate>({
     code: '',
     name: '',
     description: '',
@@ -63,8 +57,8 @@ export default function VoucherForm() {
         return;
       }
       const data = result.data;
-      if (!data.ok) {
-        setError(data.error as string || 'Voucher not found');
+      if (!data || !data.ok) {
+        setError(data?.error as string || 'Voucher not found');
         setLoading(false);
         return;
       }
@@ -74,7 +68,8 @@ export default function VoucherForm() {
       const rawValue = data.value as number;
 
       // Determine which fields are immutable once redeemed
-      const hasRedemptions = (data.stats?.totalRedemptions ?? 0) > 0;
+      const stats = (data as { stats?: { totalRedemptions?: number } | null }).stats;
+      const hasRedemptions = (stats?.totalRedemptions ?? 0) > 0;
       const locked = new Set<string>(hasRedemptions ? ['type', 'value', 'currency', 'code'] : []);
 
       setForm({
@@ -118,14 +113,7 @@ export default function VoucherForm() {
   }, [isEdit, id]);
 
   const handleInputChange = (key: string, value: unknown) => {
-    setForm(prev => ({ ...prev, [key]: value }));
-  };
-
-  const handleEligibilityChange = (key: string, value: string[]) => {
-    setForm(prev => ({
-      ...prev,
-      eligibility: { ...prev.eligibility, [key]: value } as any,
-    }));
+    setForm(prev => ({ ...prev, [key]: value } as VoucherCreate));
   };
 
   const toggleEligibilityItem = (key: string, item: string) => {
@@ -150,7 +138,7 @@ export default function VoucherForm() {
     try {
       if (mode === 'create') {
         const payload: VoucherCreate = {
-          ...(form as VoucherCreate),
+          ...form,
           createdBy: form.createdBy || '',
         };
         // Convert display rupees to server paise/smallest unit.
@@ -159,7 +147,7 @@ export default function VoucherForm() {
         if (form.type !== 'PERCENTAGE') {
           payload.value = toStripeAmount(form.value, currency);
         }
-        payload.maxDiscountAmount = form.maxDiscountAmount != null && form.maxDiscountAmount !== ''
+        payload.maxDiscountAmount = form.maxDiscountAmount != null
           ? toStripeAmount(Number(form.maxDiscountAmount), currency)
           : undefined;
         payload.minOrderAmount = toStripeAmount(form.minOrderAmount ?? 0, currency);
@@ -170,12 +158,13 @@ export default function VoucherForm() {
           return;
         }
         const result = await adminCreateVoucher(payload);
-        if (result.error) {
-          setError(result.error);
+        if (result.error || !result.data) {
+          setError(result.error || 'Failed to create voucher');
           return;
         }
-        setSuccessMsg(`Voucher "${result.data.code}" created`);
-        setTimeout(() => navigate(`/admin/vouchers/${result.data.id}`), 1500);
+        const { code, id } = result.data;
+        setSuccessMsg(`Voucher "${code}" created`);
+        setTimeout(() => navigate(`/admin/vouchers/${id}`), 1500);
       } else if (mode === 'edit' && id) {
         const payload: VoucherUpdate = { ...form } as VoucherUpdate;
         // Convert display rupees to server paise/smallest unit.
@@ -184,7 +173,7 @@ export default function VoucherForm() {
         if (form.type !== 'PERCENTAGE') {
           payload.value = toStripeAmount(form.value, currency);
         }
-        payload.maxDiscountAmount = form.maxDiscountAmount != null && form.maxDiscountAmount !== ''
+        payload.maxDiscountAmount = form.maxDiscountAmount != null
           ? toStripeAmount(Number(form.maxDiscountAmount), currency)
           : undefined;
         payload.minOrderAmount = toStripeAmount(form.minOrderAmount ?? 0, currency);
@@ -193,7 +182,7 @@ export default function VoucherForm() {
           delete (payload as any)[field];
         });
         // Validate percentage range
-        if (payload.type === 'PERCENTAGE' && payload.value !== undefined && (payload.value < 1 || payload.value > 100)) {
+        if (form.type === 'PERCENTAGE' && (form.value < 1 || form.value > 100)) {
           setError('Percentage must be between 1 and 100');
           setSaving(false);
           return;

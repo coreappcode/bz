@@ -33,7 +33,7 @@ interface CartContextType {
   isLoading: boolean;
   loadError: string | null;
   // Voucher state (only active when VOUCHER_ENABLED is true)
-  appliedVoucher: { code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; reason?: string } | null;
+  appliedVoucher: { code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; currency: string; reason?: string } | null;
   voucherLoading: boolean;
   voucherError: string | null;
   applyVoucher: (code: string, cartInput: { currency: string; shippingFee: number; items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>; userId?: string; isFirstOrder?: boolean }) => Promise<void>;
@@ -90,7 +90,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; reason?: string } | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; currency: string; reason?: string } | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
   const [voucherError, setVoucherError] = useState<string | null>(null);
 
@@ -486,6 +486,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           discountAmount: result.data.discountAmount,
           freeShipping: result.data.freeShipping,
           finalTotal: result.data.finalTotal,
+          currency: cartInput.currency,
         });
       } else {
         const reason = result.data?.reason ?? result.error ?? 'Could not apply voucher';
