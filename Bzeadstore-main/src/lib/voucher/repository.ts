@@ -114,10 +114,11 @@ export async function getAvailableVouchers(cart: VoucherCartInput): Promise<RpcR
   if (error) return { data: null, error: rpcError(error) };
   const raw = (data as { ok: boolean; vouchers: AvailableVoucher[] }) || null;
   // Convert server paise/minor units to display rupees at the boundary.
+  // Never throw when the server returns null or a response without the list.
   return {
     data: {
-      ok: raw.ok,
-      vouchers: raw.vouchers.map((v) => ({
+      ok: raw?.ok ?? false,
+      vouchers: (raw?.vouchers ?? []).map((v) => ({
         ...v,
         discount_amount: fromStripeAmount(v.discount_amount, v.currency),
         final_total: fromStripeAmount(v.final_total, v.currency),
@@ -198,13 +199,17 @@ export async function getVoucherRedemptions(
   if (error) return { data: null, error: rpcError(error) };
   const raw = (data as VoucherRedemptionList) || null;
   // Convert server paise/minor units to display rupees at the boundary.
+  // Never throw when the server returns null or a response without the list.
   return {
     data: {
-      ...raw,
-      data: raw.data.map((r) => ({
+      ok: raw?.ok ?? false,
+      data: (raw?.data ?? []).map((r) => ({
         ...r,
         discount_amount: fromStripeAmount(r.discount_amount, r.currency),
       })),
+      total: raw?.total ?? 0,
+      page: raw?.page ?? 0,
+      limit: raw?.limit ?? 0,
     },
     error: null,
   };

@@ -10,6 +10,7 @@ import {
   adminCreateVoucher, adminUpdateVoucher, adminGetVoucherDetails,
   type VoucherCreate, type VoucherUpdate,
 } from '../../../lib/voucher';
+import { toStripeAmount, fromStripeAmount } from '../../../lib/stripeService';
 
 const TYPE_LABELS: Record<string, string> = {
   PERCENTAGE: 'Percentage',
@@ -76,6 +77,10 @@ export default function VoucherForm() {
         return;
       }
 
+      const currency = (data.currency as string) || 'INR';
+      const voucherType = (data.type as VoucherType) || 'PERCENTAGE';
+      const rawValue = data.value as number;
+
       // Determine which fields are immutable once redeemed
       const hasRedemptions = (data.stats?.totalRedemptions ?? 0) > 0;
       const locked = new Set<string>(hasRedemptions ? ['type', 'value', 'currency', 'code'] : []);
@@ -84,10 +89,15 @@ export default function VoucherForm() {
         code: data.code as string,
         name: data.name as string,
         description: data.description as string,
-        type: data.type as VoucherType,
-        value: data.value as number,
-        maxDiscountAmount: data.maxDiscountAmount as number | undefined,
-        minOrderAmount: data.minOrderAmount as number,
+        type: voucherType,
+        // Server stores paise/smallest unit; PERCENTAGE value is already a percentage.
+        value: voucherType === 'PERCENTAGE' ? rawValue : fromStripeAmount(rawValue, currency),
+        maxDiscountAmount: data.maxDiscountAmount != null
+          ? fromStripeAmount(data.maxDiscountAmount as number, currency)
+          : undefined,
+        minOrderAmount: data.minOrderAmount != null
+          ? fromStripeAmount(data.minOrderAmount as number, currency)
+          : 0,
         startsAt: data.startsAt as string | undefined,
         expiresAt: data.expiresAt as string | undefined,
         status: data.status as 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'EXPIRED',
@@ -143,6 +153,16 @@ export default function VoucherForm() {
           ...(form as VoucherCreate),
           createdBy: form.createdBy || '',
         };
+        // Convert display rupees to server paise/smallest unit.
+        // PERCENTAGE value is already a percentage — do not convert it.
+        const currency = form.currency || 'INR';
+        if (form.type !== 'PERCENTAGE') {
+          payload.value = toStripeAmount(form.value, currency);
+        }
+        payload.maxDiscountAmount = form.maxDiscountAmount != null && form.maxDiscountAmount !== ''
+          ? toStripeAmount(Number(form.maxDiscountAmount), currency)
+          : undefined;
+        payload.minOrderAmount = toStripeAmount(form.minOrderAmount ?? 0, currency);
         // Validate percentage range
         if (payload.type === 'PERCENTAGE' && (!payload.value || payload.value < 1 || payload.value > 100)) {
           setError('Percentage must be between 1 and 100');
@@ -158,6 +178,16 @@ export default function VoucherForm() {
         setTimeout(() => navigate(`/admin/vouchers/${result.data.id}`), 1500);
       } else if (mode === 'edit' && id) {
         const payload: VoucherUpdate = { ...form } as VoucherUpdate;
+        // Convert display rupees to server paise/smallest unit.
+        // PERCENTAGE value is already a percentage — do not convert it.
+        const currency = form.currency || 'INR';
+        if (form.type !== 'PERCENTAGE') {
+          payload.value = toStripeAmount(form.value, currency);
+        }
+        payload.maxDiscountAmount = form.maxDiscountAmount != null && form.maxDiscountAmount !== ''
+          ? toStripeAmount(Number(form.maxDiscountAmount), currency)
+          : undefined;
+        payload.minOrderAmount = toStripeAmount(form.minOrderAmount ?? 0, currency);
         // Strip immutable fields if they were locked
         immutableFields.forEach(field => {
           delete (payload as any)[field];
@@ -316,12 +346,13 @@ export default function VoucherForm() {
               {/* Value */}
               <div className="space-y-2">
                 <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-                  Value <span className="text-red-500" aria-hidden="true">*</span>
+                  Value (₹) <span className="text-red-500" aria-hidden="true">*</span>
                 </label>
                 <input
                   type="number"
+                  step="0.01"
                   value={form.value ?? ''}
-                  onChange={e => handleInputChange('value', parseInt(e.target.value) || 0)}
+                  onChange={e => handleInputChange('value', parseFloat(e.target.value) || 0)}
                   disabled={isLocked('value')}
                   min={form.type === 'PERCENTAGE' ? 1 : 0}
                   max={form.type === 'PERCENTAGE' ? 100 : undefined}
@@ -330,20 +361,20 @@ export default function VoucherForm() {
                 />
                 <p className="text-xs text-gray-500">
                   {form.type === 'PERCENTAGE' ? 'Percentage 1-100. Rounded down to smallest unit.'
-                   : form.type === 'FIXED_AMOUNT' ? 'Amount in smallest currency unit (e.g. pence).'
+                   : form.type === 'FIXED_AMOUNT' ? 'Amount in the voucher\u2019s currency (e.g. \u20B9500). Up to 2 decimals.'
                    : 'Ignored for free shipping.'}
                 </p>
               </div>
 
               {/* Max discount */}
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-gray-700">Maximum Discount (optional)</label>
+                <label className="text-sm font-semibold text-gray-700">Maximum Discount (₹)</label>
                 <input
                   type="number"
+                  step="0.01"
                   value={form.maxDiscountAmount ?? ''}
-                  onChange={e => handleInputChange('maxDiscountAmount', parseInt(e.target.value) || undefined)}
+                  onChange={e => handleInputChange('maxDiscountAmount', parseFloat(e.target.value) || undefined)}
                   min={0}
-                  placeholder="Cap in smallest unit"
                   className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
                 />
                 <p className="text-xs text-gray-500">Optional cap on the discount amount.</p>
@@ -352,12 +383,13 @@ export default function VoucherForm() {
               {/* Min order */}
               <div className="space-y-2">
                 <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-                  Min Order Amount
+                  Min Order (₹)
                 </label>
                 <input
                   type="number"
+                  step="0.01"
                   value={form.minOrderAmount ?? ''}
-                  onChange={e => handleInputChange('minOrderAmount', parseInt(e.target.value) || 0)}
+                  onChange={e => handleInputChange('minOrderAmount', parseFloat(e.target.value) || 0)}
                   min={0}
                   placeholder="0"
                   className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
@@ -601,7 +633,7 @@ export default function VoucherForm() {
               </div>
             </form>
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );
