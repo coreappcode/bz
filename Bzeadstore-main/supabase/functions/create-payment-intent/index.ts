@@ -6,7 +6,7 @@
 //
 // Request body:
 //   { amount: number, currency: string, metadata?: Record<string,string>,
-//     voucherCode?: string, cartItems?: Array<{productId: string, quantity: number, unitPrice?: number}>,
+//     voucherCode?: string, cartItems?: Array<{productId: string, quantity: number}>,
 //     shippingFee?: number }
 // Response:
 //   { clientSecret: string, paymentIntentId: string, amount: number,
@@ -17,9 +17,9 @@
 //     the server cannot safely recompute shipping (requires checkoutPricingService with
 //     external Shiprocket/Shippo API calls) or the full order total without replicating
 //     that logic. Only `voucherCode` triggers a server-authoritative recompute.
-//   - `cartItems[].unitPrice` is client-provided; voucher_validate uses it for the
-//     eligible subtotal. Server-side price lookup from the products table is not done
-//     here to avoid duplicating checkout pricing logic.
+//   - `cartItems[].unitPrice` is intentionally NOT sent: since migration
+//     20261223000001_voucher_redeem_price_lookup, voucher_validate reads prices from
+//     the products table and ignores client-supplied unit_price.
 
 import Stripe from "https://esm.sh/stripe@14.14.0?target=deno";
 
@@ -154,7 +154,6 @@ Deno.serve(async (req: Request) => {
         items: Array.isArray(cartItems) ? cartItems.map((item: any) => ({
           product_id: item.productId || item.product_id,
           quantity: item.quantity,
-          unit_price: item.unitPrice || item.unit_price || 0,
         })) : [],
         user_id: userId,
       };

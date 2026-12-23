@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, CreditCard, X } from 'lucide-react';
 import { TableSkeleton } from '../../../components/common/Skeleton';
-import { adminGetVoucherDetails } from '../../../lib/voucher';
+import { adminGetVoucherDetails, adminGetVoucherRedemptions, type VoucherRedemptionListItem } from '../../../lib/voucher';
 import VoucherStats from './VoucherStats';
 import VoucherRedemptionsTable from './VoucherRedemptionsTable';
 
@@ -19,6 +19,10 @@ export default function VoucherDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [redemptions, setRedemptions] = useState<VoucherRedemptionListItem[]>([]);
+  const [redemptionsTotal, setRedemptionsTotal] = useState(0);
+  const [redemptionsPage, _setRedemptionsPage] = useState(1);
+  const [redemptionsLimit] = useState(20);
 
   const loadDetails = useCallback(async () => {
     if (!id) return;
@@ -32,7 +36,19 @@ export default function VoucherDetails() {
       setError(err instanceof Error ? err.message : 'Failed to load voucher details');
     } finally { setLoading(false); }
   }, [id]);
+
+  const loadRedemptions = useCallback(async () => {
+    if (!id) return;
+    const result = await adminGetVoucherRedemptions(id, redemptionsPage, redemptionsLimit);
+    if (result.error) { setError(result.error); return; }
+    if (result.data?.ok) {
+      setRedemptions(result.data.data);
+      setRedemptionsTotal(result.data.total);
+    }
+  }, [id, redemptionsPage, redemptionsLimit]);
+
   useEffect(() => { loadDetails(); }, [loadDetails]);
+  useEffect(() => { loadRedemptions(); }, [loadRedemptions]);
 
   if (loading || !voucher) {
     return (
@@ -108,7 +124,7 @@ export default function VoucherDetails() {
               </dl>
             </div>
 
-            <VoucherRedemptionsTable redemptions={[]} />
+            <VoucherRedemptionsTable redemptions={redemptions} total={redemptionsTotal} page={redemptionsPage} limit={redemptionsLimit} />
           </div>
         </main>
       </div>

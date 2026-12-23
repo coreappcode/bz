@@ -14,6 +14,7 @@ import {
   type VoucherCreate,
   type VoucherUpdate,
   type AvailableVoucher,
+  type VoucherRedemptionList,
   type SafeResult,
 } from './types';
 import { VOUCHER_ENABLED } from './flag';
@@ -260,6 +261,22 @@ export async function adminGetVoucherDetails(id: string): Promise<SafeResult<{ o
     return { ok: true, data: result.data };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Get voucher details failed' };
+  }
+}
+
+export async function adminGetVoucherRedemptions(
+  voucherId: string,
+  page: number,
+  limit: number,
+): Promise<SafeResult<VoucherRedemptionList>> {
+  const flag = requireFlag<VoucherRedemptionList>();
+  if (flag) return flag;
+  try {
+    const result = await voucherRepository.getVoucherRedemptions(voucherId, page, limit);
+    if (result.error) return { ok: false, error: result.error };
+    return { ok: true, data: result.data };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Get voucher redemptions failed' };
   }
 }
 

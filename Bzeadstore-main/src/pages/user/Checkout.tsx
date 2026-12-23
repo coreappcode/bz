@@ -1899,11 +1899,12 @@ const Checkout: React.FC = () => {
 
         const checkoutCurrency = (checkoutData.currency || 'INR').toUpperCase();
 
-        // Build cart items for server-side voucher validation (prices in smallest currency unit).
+        // Build cart items for server-side voucher validation (product prices
+        // are read server-side from the products table; client unit prices are
+        // not trusted since migration 20261223000001_voucher_redeem_price_lookup).
         const cartItems = checkoutData.items.map((item) => ({
           productId: item.productId,
           quantity: item.quantity,
-          unitPrice: toStripeAmount(item.price, checkoutCurrency),
         }));
 
         const result = await createPaymentIntent({

@@ -214,6 +214,32 @@ export type AvailableVoucher = {
   reason?: string | null;
 };
 
+// ── Admin: voucher redemptions list (paginated) ─────────────────────────
+
+export const VoucherRedemptionListItemSchema = z.object({
+  id: z.string(),
+  order_id: z.string(),
+  order_number: z.string(),
+  user_id: z.string(),
+  customer_name: z.string().nullable(),
+  customer_email: z.string().nullable(),
+  discount_amount: z.number().int().nonnegative(),
+  currency: z.string().length(3),
+  status: RedemptionStatus,
+  created_at: z.string().datetime(),
+  released_at: z.string().datetime().nullable(),
+});
+export type VoucherRedemptionListItem = z.infer<typeof VoucherRedemptionListItemSchema>;
+
+export const VoucherRedemptionListSchema = z.object({
+  ok: z.boolean(),
+  data: z.array(VoucherRedemptionListItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().nonnegative(),
+  limit: z.number().int().nonnegative(),
+});
+export type VoucherRedemptionList = z.infer<typeof VoucherRedemptionListSchema>;
+
 // ── Safe wrapper result ─────────────────────────────────────────────
 
 export interface SafeResult<T = unknown> {

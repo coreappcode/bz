@@ -17,6 +17,7 @@ import type {
   VoucherCreate,
   VoucherUpdate,
   AvailableVoucher,
+  VoucherRedemptionList,
 } from './types';
 
 type RpcResult<T = unknown> = { data: T | null; error: string | null };
@@ -157,6 +158,21 @@ export async function getVoucherDetails(id: string): Promise<RpcResult<{ ok: boo
   const { data, error } = await supabase.rpc('voucher_admin_details', { p_id: id });
   if (error) return { data: null, error: rpcError(error) };
   return { data: (data as { ok: boolean; [key: string]: unknown }) || null, error: null };
+}
+
+/** Admin: list redemptions for a voucher with pagination. */
+export async function getVoucherRedemptions(
+  voucherId: string,
+  page: number,
+  limit: number,
+): Promise<RpcResult<VoucherRedemptionList>> {
+  const { data, error } = await supabase.rpc('voucher_admin_redemptions', {
+    p_voucher_id: voucherId,
+    p_page: page,
+    p_limit: limit,
+  });
+  if (error) return { data: null, error: rpcError(error) };
+  return { data: (data as VoucherRedemptionList) || null, error: null };
 }
 
 /** Admin: bulk-generate N unique codes from a template. */

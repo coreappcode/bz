@@ -6,6 +6,7 @@ import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { formatCurrency as fmtCurrency } from '../../utils/currency';
+import { fromStripeAmount } from '../../lib/stripeService';
 import { formatFrontend12DigitId } from '../../utils/idFormatter';
 import { Header } from '../../components/layout/Header';
 import { Footer } from '../../components/layout/Footer';
@@ -341,7 +342,7 @@ const OrderConfirmationPage: React.FC = () => {
                 {checkoutResult.voucherCode && checkoutResult.voucherDiscountAmount && checkoutResult.voucherDiscountAmount > 0 && (
                   <div className="flex justify-between text-[11px] text-[#067d62] font-semibold mb-1">
                     <span>Discount ({checkoutResult.voucherCode})</span>
-                    <span>-{fmtCurrency(checkoutResult.voucherDiscountAmount, checkoutResult.currency)}</span>
+                    <span>-{fmtCurrency(fromStripeAmount(checkoutResult.voucherDiscountAmount, checkoutResult.currency), checkoutResult.currency)}</span>
                   </div>
                 )}
                 {checkoutResult.voucherFreeShipping && (
