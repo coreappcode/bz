@@ -26,7 +26,7 @@ declare
   v_user_used bigint := 0;
   v_prior_orders bigint := 0;
   v_first_order_only boolean := false;
-  v_item jsonb;
+  v_item record;
   v_product_id uuid;
   v_category_id text;
   v_category_ids text[];

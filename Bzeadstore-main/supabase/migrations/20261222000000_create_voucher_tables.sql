@@ -242,7 +242,7 @@ declare
   v_items jsonb;
   v_user_id uuid;
   v_eligible_subtotal bigint := 0;
-  v_item jsonb;
+  v_item record;
   v_product_id uuid;
   v_category_id text;
   v_category_ids text[];
@@ -519,7 +519,7 @@ begin
     coalesce((p->>'value')::bigint, 0),
     nullif(p->>'max_discount_amount', '')::bigint,
     coalesce((p->>'min_order_amount')::bigint, 0),
-    nullif(p->>'starts_at', '')::timestamptz,
+    coalesce(nullif(p->>'starts_at', '')::timestamptz, now()),
     nullif(p->>'expires_at', '')::timestamptz,
     coalesce(p->>'status', 'DRAFT')::text,
     nullif(p->>'usage_limit_total', '')::bigint,
@@ -528,7 +528,7 @@ begin
     coalesce((p->>'stackable')::boolean, false),
     coalesce(p->>'currency', 'INR'),
     nullif(p->>'campaign', ''),
-    coalesce(p->>'created_by', auth.uid()),
+    coalesce(nullif(p->>'created_by', '')::uuid, auth.uid()),
     now(), now()
   )
   returning id into v_new_id;
@@ -571,7 +571,7 @@ begin
       value = coalesce(nullif(p->>'value', '')::bigint, value),
       max_discount_amount = nullif(p->>'max_discount_amount', '')::bigint,
       min_order_amount = coalesce(nullif(p->>'min_order_amount', '')::bigint, min_order_amount),
-      starts_at = nullif(p->>'starts_at', '')::timestamptz,
+      starts_at = coalesce(nullif(p->>'starts_at', '')::timestamptz, starts_at),
       expires_at = nullif(p->>'expires_at', '')::timestamptz,
       status = coalesce(nullif(p->>'status', ''), status)::text,
       usage_limit_total = nullif(p->>'usage_limit_total', '')::bigint,
@@ -625,18 +625,18 @@ declare
   v_limit int := greatest(least(coalesce((p->>'limit')::int, 20), 100), 1);
   v_offset int := (v_page - 1) * v_limit;
   v_sort text := coalesce(nullif(p->>'sort', ''), 'created_at');
-  v_order text := coalesce(nullif(p->>'order', 'desc'), 'desc');
+  v_order text := coalesce(nullif(p->>'order', ''), 'desc');
   v_total bigint := 0;
   v_order_sql text;
 begin
   select coalesce(count(*), 0) into v_total
   from public.voucher_vouchers
   where deleted_at is null
-    and (v_search is '' or lower(code::text) like lower('%' || v_search || '%')
+    and (v_search is null or lower(code::text) like lower('%' || v_search || '%')
          or lower(name) like lower('%' || v_search || '%'))
     and (v_status is null or status = v_status)
     and (v_type is null or type = v_type)
-    and (v_campaign is '' or campaign = v_campaign);
+    and (v_campaign is null or campaign = v_campaign);
 
   v_order_sql := case
     when v_sort = 'code' then 'code'
@@ -661,11 +661,11 @@ begin
                currency, campaign, created_by, created_at, updated_at, deleted_at
         from public.voucher_vouchers
         where deleted_at is null
-          and (v_search is '' or lower(code::text) like lower('%' || v_search || '%')
+          and (v_search is null or lower(code::text) like lower('%' || v_search || '%')
                or lower(name) like lower('%' || v_search || '%'))
           and (v_status is null or status = v_status)
           and (v_type is null or type = v_type)
-          and (v_campaign is '' or campaign = v_campaign)
+          and (v_campaign is null or campaign = v_campaign)
         order by
           case when v_sort = 'code' then code end,
           case when v_sort = 'name' then name end,
@@ -756,14 +756,14 @@ begin
   while v_i < v_count loop
     v_code := v_prefix;
     for _ in 1..(v_length - length(v_prefix)) loop
-      v_code := v_code || substring(v_chars from (floor(random() * length(v_chars)) + 1) for 1);
+      v_code := v_code || substring(v_chars from (floor(random() * length(v_chars)) + 1)::int for 1);
     end loop;
 
     begin
-      insert into public.voucher_vouchers (code, name, type, value, currency, created_by, status)
+      insert into public.voucher_vouchers (code, name, type, value, currency, campaign, created_by, status)
       values (v_code, coalesce(p_template->>'name', ''), coalesce(p_template->>'type', 'DRAFT')::text,
-              coalesce((p_template->>'value')::bigint, 0), coalesce(p_template->>'currency', 'INR'),
-              coalesce(p_template->>'created_by', auth.uid()), 'DRAFT');
+              coalesce((p_template->>'value')::bigint, 0), coalesce(p_template->>'currency', 'INR'), nullif(p_template->>'campaign', ''),
+              coalesce(nullif(p_template->>'created_by', '')::uuid, auth.uid()), 'DRAFT');
       v_created := v_created + 1;
     exception when unique_violation then
       v_dupes := v_dupes + 1;
@@ -788,7 +788,7 @@ begin
            count(*) as total_codes,
            count(*) filter (where deleted_at is null and status = 'ACTIVE') as active_codes,
            count(*) filter (where deleted_at is null and status <> 'ACTIVE') as inactive_codes,
-           coalesce(sum(discount_amount) filter (where status = 'REDEEMED'), 0) as total_discount_amount
+           coalesce((select sum(r.discount_amount) from public.voucher_redemptions r join public.voucher_vouchers v2 on v2.id = r.voucher_id where r.status = 'REDEEMED' and v2.campaign is not distinct from voucher_vouchers.campaign), 0) as total_discount_amount
     from public.voucher_vouchers
     group by campaign
   ) t;

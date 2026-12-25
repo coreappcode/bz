@@ -32,7 +32,7 @@ declare
   v_shipping_fee bigint;
   v_items jsonb;
   v_eligible_subtotal bigint := 0;
-  v_item jsonb;
+  v_item record;
   v_product_id uuid;
   v_category_id text;
   v_category_ids text[];
@@ -198,7 +198,7 @@ declare
   v_quantity bigint;
   v_line_total bigint;
   v_eligible_subtotal bigint := 0;
-  v_item jsonb;
+  v_item record;
 begin
   -- Resolve effective user id from auth, not the client-supplied p_user_id.
   if auth.role() = 'service_role' and p_user_id is not null then
@@ -232,7 +232,7 @@ begin
         'ok', true,
         'discount_amount', v_existing.discount_amount,
         'free_shipping', false,
-        'final_total', coalesce((select total_amount from public.orders where id = p_order_id), 0)::bigint,
+        'final_total', round(coalesce((select total_amount from public.orders where id = p_order_id), 0) * 100)::bigint,
         'redemption_id', v_existing.id,
         'idempotent', true
       );
