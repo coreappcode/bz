@@ -1,0 +1,117 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+
+vi.mock('../../lib/voucher', () => ({
+  adminCreateVoucher: vi.fn(),
+  adminUpdateVoucher: vi.fn(),
+  adminGetVoucherDetails: vi.fn(),
+  VOUCHER_ENABLED: true,
+  isVoucherEnabled: () => true,
+}));
+
+import { adminCreateVoucher, adminGetVoucherDetails } from '../../lib/voucher';
+import VoucherForm from '../../pages/admin/modules/VoucherForm';
+
+const mockAdminCreateVoucher = vi.mocked(adminCreateVoucher);
+const mockAdminGetVoucherDetails = vi.mocked(adminGetVoucherDetails);
+
+const baseDetails = {
+  ok: true,
+  code: 'TEST50',
+  name: 'Test Voucher',
+  description: '',
+  type: 'FIXED_AMOUNT',
+  value: 50000,
+  maxDiscountAmount: null,
+  minOrderAmount: 50000,
+  startsAt: undefined,
+  expiresAt: undefined,
+  status: 'ACTIVE',
+  usageLimitTotal: undefined,
+  usageLimitPerUser: undefined,
+  eligibility: {
+    applicableProductIds: [],
+    applicableCategoryIds: [],
+    excludedProductIds: [],
+    excludedCategoryIds: [],
+    firstOrderOnly: false,
+    allowedUserIds: [],
+  },
+  stackable: false,
+  currency: 'INR',
+  campaign: undefined,
+  createdBy: 'admin',
+};
+
+const renderCreate = () =>
+  render(
+    <MemoryRouter initialEntries={['/admin/vouchers']}>
+      <Routes>
+        <Route path="/admin/vouchers" element={<VoucherForm />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+const renderEdit = () =>
+  render(
+    <MemoryRouter initialEntries={['/admin/vouchers/v1']}>
+      <Routes>
+        <Route path="/admin/vouchers/:id" element={<VoucherForm />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+describe('VoucherForm currency conversion', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockAdminCreateVoucher.mockReset();
+    mockAdminGetVoucherDetails.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('submits 500 min order as 50000 paise on create', async () => {
+    mockAdminCreateVoucher.mockResolvedValue({
+      ok: true,
+      data: { ok: true, id: 'v1', code: 'TEST50' },
+      error: undefined,
+    });
+
+    renderCreate();
+
+    // PERCENTAGE is the default type; set a valid percentage so validation passes.
+    const valueInput = screen.getByPlaceholderText('1-100');
+    fireEvent.change(valueInput, { target: { value: '50' } });
+
+    // Min order is a currency amount: 500 rupees -> 50000 paise.
+    const minOrderInput = screen.getByPlaceholderText('0');
+    fireEvent.change(minOrderInput, { target: { value: '500' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Voucher/ }));
+
+    await waitFor(() => expect(mockAdminCreateVoucher).toHaveBeenCalled());
+
+    const payload = mockAdminCreateVoucher.mock.calls[0][0];
+    expect(payload.type).toBe('PERCENTAGE');
+    // Percentage value is not converted.
+    expect(payload.value).toBe(50);
+    // Min order converted to smallest currency unit.
+    expect(payload.minOrderAmount).toBe(50000);
+  });
+
+  it('loads a voucher with 50000 paise showing 500 rupees', async () => {
+    mockAdminGetVoucherDetails.mockResolvedValue({ ok: true, data: baseDetails, error: undefined });
+
+    renderEdit();
+
+    await waitFor(() =>
+      expect(String((screen.getByPlaceholderText('0') as HTMLInputElement).value)).toBe('500')
+    );
+    await waitFor(() =>
+      expect(String((screen.getByPlaceholderText('e.g. 500') as HTMLInputElement).value)).toBe('500')
+    );
+  });
+});

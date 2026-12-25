@@ -151,6 +151,10 @@ const AdminAddressManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('
 const ShippingManagementPage = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/ShippingManagementPage'));
 const CategoryManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/CategoryManagement'));
 const AdminSellerWarehouses = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/AdminSellerWarehouses'));
+const VoucherManagement = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherManagement'));
+const VoucherCampaigns = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherCampaigns'));
+const VoucherDetails = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherDetails'));
+const VoucherForm = lazyRetry(isBuyerApp ? buyerStub : () => import('./pages/admin/modules/VoucherForm'));
 
 
 // Public pages
@@ -483,6 +487,27 @@ const SellerAuthRouteGuard: React.FC<{ children: React.ReactNode }> = ({ childre
 function App() {
   const isOnline = useOnlineStatus();
 
+  // ── Dedicated voucher link support ──
+  // Opening the site with ?voucher=CODE stores the code in session storage
+  // and removes the parameter from the visible URL. The cart/checkout pages
+  // read it from session storage and pre-fill/apply it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const voucherCode = params.get('voucher');
+    if (voucherCode && voucherCode.trim()) {
+      try {
+        sessionStorage.setItem('bz_voucher_code', voucherCode.trim());
+      } catch {
+        /* sessionStorage unavailable — ignore */
+      }
+      // Remove the parameter from the visible URL without reloading
+      params.delete('voucher');
+      const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+      window.history.replaceState({}, '', newUrl);
+    }
+  }, []);
+
   if (!isOnline) {
     return <OfflineScreen />;
   }
@@ -638,6 +663,13 @@ function App() {
                     <Route path="/admin/banners" element={<BannerManagement />} />
                     <Route path="/admin/categories" element={<CategoryManagement />} />
                     <Route path="/admin/seller-warehouses" element={<AdminSellerWarehouses />} />
+                    
+                    {/* Voucher routes — fixed paths before /:id */}
+                    <Route path="/admin/vouchers" element={<VoucherManagement />} />
+                    <Route path="/admin/vouchers/campaigns" element={<VoucherCampaigns />} />
+                    <Route path="/admin/vouchers/new" element={<VoucherForm />} />
+                    <Route path="/admin/vouchers/:id" element={<VoucherDetails />} />
+                    <Route path="/admin/vouchers/:id/edit" element={<VoucherForm />} />
 
                   </Route>
                     </>

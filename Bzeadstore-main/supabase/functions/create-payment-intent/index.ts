@@ -4,8 +4,22 @@
 // Deploy: supabase functions deploy create-payment-intent --no-verify-jwt
 // Set secret: supabase secrets set STRIPE_SECRET_KEY=your_stripe_secret_key
 //
-// Request body: { amount: number, currency: string, metadata?: Record<string, string> }
-// Response:     { clientSecret: string, paymentIntentId: string }
+// Request body:
+//   { amount: number, currency: string, metadata?: Record<string,string>,
+//     voucherCode?: string, cartItems?: Array<{productId: string, quantity: number}>,
+//     shippingFee?: number }
+// Response:
+//   { clientSecret: string, paymentIntentId: string, amount: number,
+//     discountAmount: number, voucherApplied: boolean, voucherReason?: string }
+//
+// Notes:
+//   - `amount` (when no voucher is applied) and `shippingFee` are client-controlled;
+//     the server cannot safely recompute shipping (requires checkoutPricingService with
+//     external Shiprocket/Shippo API calls) or the full order total without replicating
+//     that logic. Only `voucherCode` triggers a server-authoritative recompute.
+//   - `cartItems[].unitPrice` is intentionally NOT sent: since migration
+//     20261223000001_voucher_redeem_price_lookup, voucher_validate reads prices from
+//     the products table and ignores client-supplied unit_price.
 
 import Stripe from "https://esm.sh/stripe@14.14.0?target=deno";
 
@@ -73,7 +87,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // 3. Parse request body
-    const { amount, currency, metadata, client } = await req.json();
+    const { amount, currency, metadata, client, voucherCode, cartItems, shippingFee } = await req.json();
 
     // 4. Require authenticated user — verify JWT cryptographically via Supabase
     const authHeader = req.headers.get("Authorization");
@@ -84,84 +98,120 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    let userId: string;
-    try {
-      const supabaseUrl = Deno.env.get("SUPABASE_URL");
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-      if (!supabaseUrl || !serviceRoleKey) {
-        console.error("[create-payment-intent] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
-        return new Response(
-          JSON.stringify({ error: "Server configuration error" }),
-          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      const jwt = authHeader.replace("Bearer ", "");
-      const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
-        method: "GET",
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${jwt}`,
-        },
-      });
-
-      if (!authRes.ok) {
-        console.error("[create-payment-intent] Auth failed:", authRes.status, await authRes.text().catch(() => ""));
-        return new Response(
-          JSON.stringify({ error: "Invalid authentication token" }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      const authUser = await authRes.json() as { id?: string };
-      if (!authUser?.id) {
-        console.error("[create-payment-intent] No user ID in auth response");
-        return new Response(
-          JSON.stringify({ error: "Invalid authentication token" }),
-          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      userId = authUser.id;
-    } catch (authErr) {
-      console.error("[create-payment-intent] Auth exception:", authErr);
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("[create-payment-intent] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
       return new Response(
-        JSON.stringify({ error: "Authentication validation failed" }),
+        JSON.stringify({ error: "Server configuration error" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const jwt = authHeader.replace("Bearer ", "");
+    const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${jwt}`,
+      },
+    });
+
+    if (!authRes.ok) {
+      console.error("[create-payment-intent] Auth failed:", authRes.status, await authRes.text().catch(() => ""));
+      return new Response(
+        JSON.stringify({ error: "Invalid authentication token" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    if (!amount || typeof amount !== "number" || amount <= 0) {
+    const authUser = await authRes.json() as { id?: string };
+    if (!authUser?.id) {
+      console.error("[create-payment-intent] No user ID in auth response");
+      return new Response(
+        JSON.stringify({ error: "Invalid authentication token" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const userId = authUser.id;
+
+    // 5. Determine the amount to charge.
+    //    When a voucherCode is present, call voucher_validate server-side to get
+    //    the discounted total (prices read from the database). The client's
+    //    amount is ignored whenever a voucher is applied.
+    let finalAmount: number;
+    let discountAmount = 0;
+    let freeShipping = false;
+    let voucherApplied = false;
+    let voucherReason: string | undefined;
+
+    const normalizedCurrency = (currency || 'INR').toLowerCase().trim();
+
+    if (voucherCode && typeof voucherCode === 'string' && voucherCode.trim() !== '') {
+      const cart = {
+        currency: normalizedCurrency.toUpperCase(),
+        shipping_fee: shippingFee && typeof shippingFee === 'number' ? Math.max(0, Math.trunc(shippingFee)) : 0,
+        items: Array.isArray(cartItems) ? cartItems.map((item: any) => ({
+          product_id: item.productId || item.product_id,
+          quantity: item.quantity,
+        })) : [],
+        user_id: userId,
+      };
+
+      const validateRes = await fetch(`${supabaseUrl}/rest/v1/rpc/voucher_validate`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_code: voucherCode.trim(),
+          p_cart: cart,
+          p_user_id: userId,
+        }),
+      });
+
+      const validateData = await validateRes.json() as {
+        valid?: boolean;
+        discount_amount?: number;
+        final_total?: number;
+        free_shipping?: boolean;
+        reason?: string;
+        error?: string;
+      };
+
+      if (validateRes.ok && validateData.valid) {
+        voucherApplied = true;
+        finalAmount = typeof validateData.final_total === 'number' ? validateData.final_total : 0;
+        discountAmount = typeof validateData.discount_amount === 'number' ? validateData.discount_amount : 0;
+        freeShipping = typeof validateData.free_shipping === 'boolean' ? validateData.free_shipping : false;
+        console.log(`[create-payment-intent] Voucher applied: ${voucherCode}, discounted total: ${finalAmount}, discount: ${discountAmount}`);
+      } else {
+        voucherReason = validateData?.reason || validateData?.error || 'Voucher not valid';
+        console.warn(`[create-payment-intent] Voucher rejected: ${voucherCode}, reason: ${voucherReason}`);
+      }
+    }
+
+    // If no voucher or voucher was rejected, charge the client's amount (full server-computed total).
+    if (!voucherApplied) {
+      finalAmount = amount;
+    }
+
+    if (!finalAmount || typeof finalAmount !== 'number' || finalAmount <= 0) {
       return new Response(
         JSON.stringify({ error: "Invalid amount — must be a positive number" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    if (amount > MAX_AMOUNT) {
+    if (finalAmount > MAX_AMOUNT) {
       return new Response(
         JSON.stringify({ error: `Amount exceeds maximum allowed (${MAX_AMOUNT})` }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    if (!currency || typeof currency !== "string") {
-      return new Response(
-        JSON.stringify({ error: "Invalid currency — must be a string (e.g. 'inr', 'usd')" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // 5. Create Stripe PaymentIntent
-    const stripe = new Stripe(stripeKey, {
-      apiVersion: "2023-10-16",
-      httpClient: Stripe.createFetchHttpClient(),
-    });
-
-    const normalizedCurrency = currency.toLowerCase().trim();
-
-    // Validate ISO 4217 format only (3 lowercase letters). Stripe is the source of truth
-    // for which currencies are actually chargeable on this account — let it return the
-    // detailed error if the currency isn't supported, instead of maintaining a duplicate list here.
     if (!/^[a-z]{3}$/.test(normalizedCurrency)) {
       return new Response(
         JSON.stringify({ error: `Invalid currency code '${currency}' — must be a 3-letter ISO 4217 code (e.g. 'usd', 'inr')` }),
@@ -169,18 +219,24 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // 6. Create Stripe PaymentIntent
+    const stripe = new Stripe(stripeKey, {
+      apiVersion: "2023-10-16",
+      httpClient: Stripe.createFetchHttpClient(),
+    });
+
     const paymentIntentPayload: Stripe.PaymentIntentCreateParams = {
-      amount: Math.round(amount), // already in smallest unit from frontend
+      amount: Math.round(finalAmount), // already in smallest unit
       currency: normalizedCurrency,
       metadata: {
         ...metadata,
         user_id: userId,
         source: "bzeadstore",
+        ...(voucherApplied && voucherCode ? { voucher_code: voucherCode.trim() } : {}),
       },
     };
 
     if (client === 'native') {
-      // A Capacitor WebView cannot reliably resume off-site payment redirects.
       paymentIntentPayload.automatic_payment_methods = { enabled: true, allow_redirects: 'never' };
     } else {
       paymentIntentPayload.payment_method_types = ['card'];
@@ -188,11 +244,16 @@ Deno.serve(async (req: Request) => {
 
     const paymentIntent = await stripe.paymentIntents.create(paymentIntentPayload);
 
-    // 6. Return client secret
+    // 7. Return client secret and amount actually charged
     return new Response(
       JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         paymentIntentId: paymentIntent.id,
+        amount: Math.round(finalAmount),
+        discountAmount,
+        freeShipping,
+        voucherApplied,
+        ...(voucherReason ? { voucherReason } : {}),
       }),
       {
         status: 200,

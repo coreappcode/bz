@@ -12,9 +12,10 @@ import { ShoppingCart, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
 import { calculateCheckoutPricing, fetchPublicProductPrices, type CheckoutPricingResult } from '../../lib/pricingService';
 import { useDestinationCountry } from '../../hooks/useDestinationCountry';
 import { isNativePlatform } from '../../mobile/nativePlatform';
+import { VOUCHER_ENABLED, availableVouchers, type AvailableVoucher } from '../../lib/voucher';
 
 export const CartPage: React.FC = () => {
-  const { user, currentAuthUser } = useAuth();
+const { user, currentAuthUser } = useAuth();
   const { items: cartItems, removeFromCart, updateQuantity } = useCart();
   const { formatPrice, convertPrice, currency } = useCurrency();
   const { addToWishlist } = useWishlist();
@@ -24,13 +25,30 @@ export const CartPage: React.FC = () => {
   const [pricing, setPricing] = useState<CheckoutPricingResult | null>(null);
   const [pricingLoading, setPricingLoading] = useState(false);
   const [pricingFailed, setPricingFailed] = useState(false);
-  // publicPriceMap: markup prices from get_public_product_prices RPC (same source as
-  // home page / product details page). This is the single source of truth for display
-  // prices and is NOT affected by the calculateCheckoutPricing country timing issue.
   const [publicPriceMap, setPublicPriceMap] = useState<Record<string, number>>({});
   const [, setPublicPriceLoading] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  // Voucher state
+  const { appliedVoucher, voucherLoading, voucherError, applyVoucher, removeVoucher } = useCart();
+  const [voucherCode, setVoucherCode] = useState('');
+  const [availableVouchersList, setAvailableVouchersList] = useState<AvailableVoucher[]>([]);
+  const [availableVouchersLoading, setAvailableVouchersLoading] = useState(false);
+  const [availableVouchersError, setAvailableVouchersError] = useState<string | null>(null);
+
+  // Dedicated voucher link support: pre-fill from session storage on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = sessionStorage.getItem('bz_voucher_code');
+      if (stored && stored.trim() && !voucherCode && !appliedVoucher) {
+        setVoucherCode(stored.trim());
+        sessionStorage.removeItem('bz_voucher_code');
+      }
+    } catch {
+      /* sessionStorage unavailable — ignore */
+    }
+  }, [voucherCode, appliedVoucher]);
 
   useEffect(() => {
     if (!user && !currentAuthUser) {
@@ -183,6 +201,44 @@ export const CartPage: React.FC = () => {
   const pricingByProductId = new Map(
     (pricing?.items || []).map((item) => [item.productId, item])
   );
+
+  // Load available vouchers for the current cart (flag-guarded)
+  useEffect(() => {
+    if (!VOUCHER_ENABLED || selectedCartItems.length === 0) {
+      setAvailableVouchersList([]);
+      setAvailableVouchersLoading(false);
+      return;
+    }
+    setAvailableVouchersLoading(true);
+    setAvailableVouchersError(null);
+    const cartInput = {
+      currency,
+      shippingFee: 0,
+      items: selectedCartItems.map((item) => ({
+        productId: item.product.id,
+        unitPrice:
+          item.variantPrice ??
+          publicPriceMap[item.product.id] ??
+          pricingByProductId.get(item.product.id)?.publicUnitPrice ??
+          item.product.price,
+        quantity: item.quantity,
+        categoryId: (item.product as any)?.category_id || undefined,
+        categoryIds: (item.product as any)?.category_ids || undefined,
+      })),
+      userId: user?.id || currentAuthUser?.userId || undefined,
+      isFirstOrder: false,
+    };
+    void (async () => {
+      const result = await availableVouchers(cartInput as any);
+      setAvailableVouchersLoading(false);
+      if (result.ok) {
+        setAvailableVouchersList(result.data ?? []);
+      } else {
+        setAvailableVouchersError(result.error || 'Unable to load offers');
+      }
+    })();
+  }, [selectedCartItems, currency, publicPriceMap, pricingByProductId, user?.id, currentAuthUser?.userId]);
+
   const hasResolvedSelectedPrices = selectedCartItems.every((item) => {
     return typeof publicPriceMap[item.product.id] === 'number'
       || typeof pricingByProductId.get(item.product.id)?.publicUnitPrice === 'number'
@@ -205,7 +261,12 @@ export const CartPage: React.FC = () => {
       return;
     }
     localStorage.setItem('beauzead_checkout_selected_cart_ids', JSON.stringify(selectedItemIds));
-    navigate('/checkout/shipping', { state: { selectedCartItemIds: selectedItemIds } });
+    navigate('/checkout/shipping', {
+      state: {
+        selectedCartItemIds: selectedItemIds,
+        voucherCode: appliedVoucher ? appliedVoucher.code : undefined,
+      },
+    });
   };
 
   const isAllSelected = cartItems.length > 0 && selectedItemIds.length === cartItems.length;
@@ -227,6 +288,58 @@ export const CartPage: React.FC = () => {
         ? prev.filter((id) => id !== cartItemId)
         : [...prev, cartItemId]
     );
+  };
+
+  const voucherReasonMessage = (reason?: string | null): string => {
+    switch (reason) {
+      case 'NOT_FOUND':
+        return 'This coupon code is not valid.';
+      case 'NOT_STARTED':
+        return 'This coupon is not yet active.';
+      case 'EXPIRED':
+        return 'This coupon has expired.';
+      case 'PAUSED':
+        return 'This coupon is currently paused.';
+      case 'MIN_ORDER_NOT_MET': {
+        return 'Your cart does not meet the minimum order amount for this coupon.';
+      }
+      case 'USAGE_LIMIT_REACHED':
+        return 'This coupon has reached its usage limit.';
+      case 'USER_LIMIT_REACHED':
+        return 'You have already used this coupon.';
+      case 'NOT_ELIGIBLE':
+        return 'This coupon does not apply to your cart.';
+      case 'NOT_STACKABLE':
+        return 'This coupon cannot be combined with another offer.';
+      case 'CURRENCY_MISMATCH':
+        return 'This coupon is not valid for your cart currency.';
+      default:
+        return reason || 'Could not apply coupon.';
+    }
+  };
+
+  const handleApplyVoucher = async () => {
+    const code = voucherCode.trim();
+    if (!code) return;
+    const cartInput = {
+      currency,
+      shippingFee: 0,
+      items: selectedCartItems.map((item) => ({
+        productId: item.product.id,
+        unitPrice:
+          item.variantPrice ??
+          publicPriceMap[item.product.id] ??
+          pricingByProductId.get(item.product.id)?.publicUnitPrice ??
+          item.product.price,
+        quantity: item.quantity,
+        categoryId: (item.product as any)?.category_id || undefined,
+        categoryIds: (item.product as any)?.category_ids || undefined,
+      })),
+      userId: user?.id || currentAuthUser?.userId || undefined,
+      isFirstOrder: false,
+    };
+    await applyVoucher(code, cartInput);
+    setVoucherCode('');
   };
 
   /* ─── Compute display subtotal from selected items (L1: convert each to user currency) ─── */
@@ -470,6 +583,109 @@ export const CartPage: React.FC = () => {
                   <span>Estimated Total</span>
                   <span>{selectedCartItems.length > 0 ? formatPrice(displaySubtotal, currency) : '—'}</span>
                 </div>
+
+                {appliedVoucher && (
+                  <>
+                    <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                      <span>Discount ({appliedVoucher.code})</span>
+                      <span>-{formatPrice(appliedVoucher.discountAmount, appliedVoucher.currency)}</span>
+                    </div>
+                    {appliedVoucher.freeShipping && (
+                      <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                        <span>Free Shipping</span>
+                        <span>-{formatPrice(0, currency)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[13px] font-bold text-[#0f1111] mb-2 mt-1">
+                      <span>New Total</span>
+                      <span>{formatPrice(appliedVoucher.finalTotal, currency)}</span>
+                    </div>
+                  </>
+                )}
+                {voucherError && (
+                  <div className="bg-[#fff1f0] border border-[#ffd0cc] rounded-[8px] px-3 py-2 mb-2 text-[12px] text-[#b12704]" role="alert" aria-live="polite">
+                    {voucherReasonMessage(voucherError)}
+                  </div>
+                )}
+                {VOUCHER_ENABLED && (
+                  <>
+                    <div className="relative mb-3">
+                      <label htmlFor="voucher-code-input" className="sr-only">
+                        Coupon code
+                      </label>
+                      <input
+                        id="voucher-code-input"
+                        type="text"
+                        placeholder="Have a coupon code?"
+                        value={voucherCode}
+                        onChange={(e) => setVoucherCode(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleApplyVoucher()}
+                        className="w-full px-3 py-2.5 border border-[#ddd] rounded-[8px] text-[13px] focus:ring-2 focus:ring-[#ff9900] focus:border-[#ff9900] outline-none"
+                        disabled={voucherLoading}
+                        aria-label="Coupon code"
+                        aria-invalid={!!voucherError}
+                      />
+                      <button
+                        onClick={handleApplyVoucher}
+                        disabled={voucherLoading || !voucherCode.trim()}
+                        className="absolute right-1 top-1 py-1.5 px-3 bg-[#ff9900] text-white rounded-[8px] text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#e88700] transition-colors"
+                        aria-label="Apply coupon"
+                      >
+                        {voucherLoading ? '…' : 'Apply'}
+                      </button>
+                    </div>
+                    {appliedVoucher && (
+                      <button
+                        onClick={removeVoucher}
+                        className="w-full py-1.5 px-3 border border-[#ddd] rounded-[8px] text-[12px] text-[#555] bg-transparent hover:bg-[#f5f5f5] transition-colors mb-1"
+                      >
+                        Remove coupon
+                      </button>
+                    )}
+                    {/* Available offers list */}
+                    {availableVouchersLoading && (
+                      <div className="h-8 flex items-center justify-center text-[12px] text-[#888] mb-2">
+                        Loading offers…
+                      </div>
+                    )}
+                    {!availableVouchersLoading && availableVouchersList.length > 0 && (
+                      <div className="mb-3">
+                        <p className="text-[12px] font-semibold text-[#0f1111] mb-2">Available offers</p>
+                        {availableVouchersList.map((voucher) => (
+                          <div
+                            key={voucher.code}
+                            className="flex justify-between items-start gap-2 p-2 border border-[#ddd] rounded-[8px] bg-[#fffaf0] mb-1.5"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[12px] font-semibold text-[#0f1111] leading-tight">{voucher.code}</p>
+                              {voucher.name && (
+                                <p className="text-[11px] text-[#555] leading-tight">{voucher.name}</p>
+                              )}
+                              {voucher.hint && (
+                                <p className="text-[11px] text-[#b12704] leading-tight">{voucher.hint}</p>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => {
+                                setVoucherCode(voucher.code);
+                                handleApplyVoucher();
+                              }}
+                              className="text-[11px] text-[#ff9900] font-semibold hover:underline px-1"
+                              aria-label={`Apply ${voucher.code}`}
+                            >
+                              Apply
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {!availableVouchersLoading && availableVouchersError && (
+                      <div className="mb-3 p-2 border border-[#ffd0cc] rounded-[8px] bg-[#fff1f0] text-[11px] text-[#b12704]">
+                        {availableVouchersError}
+                      </div>
+                    )}
+                  </>
+                )}
 
                 <button
                   onClick={handleCheckout}
