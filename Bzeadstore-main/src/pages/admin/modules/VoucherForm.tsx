@@ -31,7 +31,7 @@ export default function VoucherForm() {
     value: 0,
     minOrderAmount: 0,
     status: 'DRAFT',
-    currency: 'GBP',
+    currency: 'INR',
     stackable: false,
     createdBy: '',
     eligibility: {

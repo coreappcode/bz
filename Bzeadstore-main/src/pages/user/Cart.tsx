@@ -198,8 +198,9 @@ const { user, currentAuthUser } = useAuth();
     void loadPricing();
   }, [selectedCartItems, selectedCountry, publicPriceMap]);
 
-  const pricingByProductId = new Map(
-    (pricing?.items || []).map((item) => [item.productId, item])
+  const pricingByProductId = useMemo(
+    () => new Map((pricing?.items || []).map((item) => [item.productId, item])),
+    [pricing]
   );
 
   // Load available vouchers for the current cart (flag-guarded)
