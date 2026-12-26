@@ -29,7 +29,7 @@ const cart = {
 describe('Service layer — safe wrappers', () => {
   it('safeValidate returns discount result', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: true, discountAmount: 200, freeShipping: false, finalTotal: 2300 },
+      data: { valid: true, discount_amount: 200, free_shipping: false, final_total: 2300 },
       error: null,
     });
     const res = await voucherModule.safeValidate('SAVE50', cart, 'u1');
@@ -41,7 +41,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for NOT_FOUND', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'NOT_FOUND' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'NOT_FOUND' },
       error: null,
     });
     const res = await voucherModule.safeValidate('INVALID', cart, 'u1');
@@ -51,7 +51,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for EXPIRED', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'EXPIRED' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'EXPIRED' },
       error: null,
     });
     const res = await voucherModule.safeValidate('OLD20', cart, 'u1');
@@ -61,7 +61,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for PAUSED', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'PAUSED' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'PAUSED' },
       error: null,
     });
     const res = await voucherModule.safeValidate('PAUSED20', cart, 'u1');
@@ -71,7 +71,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for MIN_ORDER_NOT_MET', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 5000, reason: 'MIN_ORDER_NOT_MET' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 5000, reason: 'MIN_ORDER_NOT_MET' },
       error: null,
     });
     const res = await voucherModule.safeValidate('MIN50', cart, 'u1');
@@ -81,7 +81,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for USAGE_LIMIT_REACHED', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'USAGE_LIMIT_REACHED' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'USAGE_LIMIT_REACHED' },
       error: null,
     });
     const res = await voucherModule.safeValidate('LIMIT50', cart, 'u1');
@@ -91,7 +91,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for USER_LIMIT_REACHED', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'USER_LIMIT_REACHED' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'USER_LIMIT_REACHED' },
       error: null,
     });
     const res = await voucherModule.safeValidate('USER20', cart, 'u1');
@@ -101,7 +101,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for CURRENCY_MISMATCH', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'CURRENCY_MISMATCH' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'CURRENCY_MISMATCH' },
       error: null,
     });
     const res = await voucherModule.safeValidate('USD20', cart, 'u1');
@@ -111,7 +111,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for NOT_ELIGIBLE', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'NOT_ELIGIBLE' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'NOT_ELIGIBLE' },
       error: null,
     });
     const res = await voucherModule.safeValidate('FIRST50', cart, 'u1');
@@ -121,7 +121,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeValidate returns error for NOT_STACKABLE', async () => {
     mockRpc.mockResolvedValue({
-      data: { valid: false, discountAmount: 0, freeShipping: false, finalTotal: 0, reason: 'NOT_STACKABLE' },
+      data: { valid: false, discount_amount: 0, free_shipping: false, final_total: 0, reason: 'NOT_STACKABLE' },
       error: null,
     });
     const res = await voucherModule.safeValidate('STACK20', cart, 'u1');
@@ -131,7 +131,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeRedeem returns redemption result', async () => {
     mockRpc.mockResolvedValue({
-      data: { ok: true, discountAmount: 500, freeShipping: false, finalTotal: 4500, redemption_id: 'r1', idempotent: false },
+      data: { ok: true, discount_amount: 500, free_shipping: false, final_total: 4500, redemption_id: 'r1', idempotent: false },
       error: null,
     });
     const res = await voucherModule.safeRedeem('SAVE50', 'order1', 'u1', cart);
@@ -145,7 +145,7 @@ describe('Service layer — safe wrappers', () => {
 
   it('safeRedeem surfaces rejection reason without throwing', async () => {
     mockRpc.mockResolvedValue({
-      data: { ok: false, reason: 'USAGE_LIMIT_REACHED', discountAmount: 0, freeShipping: false, finalTotal: 5500 },
+      data: { ok: false, reason: 'USAGE_LIMIT_REACHED', discount_amount: 0, free_shipping: false, final_total: 5500 },
       error: null,
     });
     const res = await voucherModule.safeRedeem('SAVE50', 'order1', 'u1', cart);
@@ -220,7 +220,7 @@ describe('Boundary unit conversion (paise → rupees)', () => {
   it('validateVoucher converts server paise to display rupees (₹1000 cart, 10% voucher)', async () => {
     // Server response in paise: ₹1000 = 100000p, 10% discount = 10000p, final = 90000p
     mockRpc.mockResolvedValue({
-      data: { valid: true, discountAmount: 10000, freeShipping: false, finalTotal: 90000 },
+      data: { valid: true, discount_amount: 10000, free_shipping: false, final_total: 90000 },
       error: null,
     });
     const res = await voucherModule.safeValidate('SAVE10', inrCart, 'u1');
@@ -232,7 +232,7 @@ describe('Boundary unit conversion (paise → rupees)', () => {
 
   it('redeemVoucher converts server paise to display rupees', async () => {
     mockRpc.mockResolvedValue({
-      data: { ok: true, discountAmount: 10000, freeShipping: false, finalTotal: 90000, redemption_id: 'r1', idempotent: false },
+      data: { ok: true, discount_amount: 10000, free_shipping: false, final_total: 90000, redemption_id: 'r1', idempotent: false },
       error: null,
     });
     const res = await voucherModule.safeRedeem('SAVE10', 'order1', 'u1', inrCart);

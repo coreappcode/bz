@@ -14,6 +14,7 @@ import type {
   Voucher,
   VoucherCartInput,
   DiscountResult,
+  DiscountReason,
   VoucherListFilters,
   VoucherCreate,
   VoucherUpdate,
@@ -28,6 +29,15 @@ function rpcError(error: unknown): string {
     return String((error as { message: unknown }).message);
   }
   return String(error ?? 'Unknown error');
+}
+
+/** Read a field from an RPC response, preferring the snake_case server key
+ *  and falling back to the camelCase key if present. */
+function rpcField<T>(raw: Record<string, unknown> | null | undefined, snake: string, camel: string): T | undefined {
+  if (!raw) return undefined;
+  const v = raw[snake];
+  if (v !== undefined) return v as T;
+  return raw[camel] as T | undefined;
 }
 
 /** Convert frontend camelCase VoucherCartInput to the snake_case cart the voucher RPCs expect. */
@@ -60,13 +70,22 @@ export async function validateVoucher(
   });
   if (error) return { data: null, error: rpcError(error) };
   const raw = (data as DiscountResult) || null;
+  // Server returns snake_case (discount_amount, final_total, free_shipping,
+  // valid, reason); fall back to camelCase keys if present.
+  const discountAmount = rpcField<number>(raw, 'discount_amount', 'discountAmount') ?? 0;
+  const finalTotal = rpcField<number>(raw, 'final_total', 'finalTotal') ?? 0;
+  const freeShipping = Boolean(rpcField<boolean>(raw, 'free_shipping', 'freeShipping'));
+  const valid = Boolean(rpcField<boolean>(raw, 'valid', 'valid'));
+  const reason = rpcField<DiscountReason>(raw, 'reason', 'reason');
   // Convert server paise/minor units to display rupees at the boundary.
   return {
     data: raw
       ? {
-          ...raw,
-          discountAmount: fromStripeAmount(raw.discountAmount, cart.currency),
-          finalTotal: fromStripeAmount(raw.finalTotal, cart.currency),
+          valid,
+          reason,
+          discountAmount: fromStripeAmount(discountAmount, cart.currency),
+          finalTotal: fromStripeAmount(finalTotal, cart.currency),
+          freeShipping,
         }
       : null,
     error: null,
@@ -100,16 +119,25 @@ export async function redeemVoucher(
     idempotent: boolean;
     reason?: string;
   } | null;
+  // Server returns snake_case (discount_amount, final_total, free_shipping,
+  // redemption_id); fall back to camelCase keys if present.
+  const ok = Boolean(rpcField<boolean>(raw, 'ok', 'ok'));
+  const idempotent = Boolean(rpcField<boolean>(raw, 'idempotent', 'idempotent'));
+  const redemptionId = rpcField<string>(raw, 'redemption_id', 'redemptionId') ?? null;
+  const discountAmount = rpcField<number>(raw, 'discount_amount', 'discountAmount') ?? 0;
+  const finalTotal = rpcField<number>(raw, 'final_total', 'finalTotal') ?? 0;
+  const freeShipping = Boolean(rpcField<boolean>(raw, 'free_shipping', 'freeShipping'));
+  const reason = rpcField<DiscountReason>(raw, 'reason', 'reason');
   return {
     data: raw
       ? {
-          ok: raw.ok,
-          discountAmount: fromStripeAmount(raw.discountAmount, cart.currency),
-          freeShipping: raw.freeShipping,
-          finalTotal: fromStripeAmount(raw.finalTotal, cart.currency),
-          redemptionId: raw.redemption_id,
-          idempotent: raw.idempotent,
-          reason: raw.reason,
+          ok,
+          idempotent,
+          redemptionId,
+          discountAmount: fromStripeAmount(discountAmount, cart.currency),
+          freeShipping,
+          finalTotal: fromStripeAmount(finalTotal, cart.currency),
+          reason,
         }
       : null,
     error: null,
