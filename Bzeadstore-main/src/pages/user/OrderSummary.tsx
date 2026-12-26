@@ -327,6 +327,15 @@ const OrderSummaryPage: React.FC = () => {
 
   const calculateTotal = () => displayTotal;
 
+  const voucherOrderTotal = () => {
+    if (!appliedVoucher) return calculateTotal();
+    let total = Math.max(calculateTotal() - appliedVoucher.discountAmount, 0);
+    if (appliedVoucher.freeShipping) {
+      total = Math.max(total - displayShipping, 0);
+    }
+    return total;
+  };
+
   const handleProceedToPayment = async () => {
     setProceedError(null);
     const userId = user?.id || currentAuthUser?.userId;
@@ -867,7 +876,7 @@ const OrderSummaryPage: React.FC = () => {
                   )}
                   <div className="flex justify-between text-[18px] font-bold text-[#b12704]">
                     <span>Order Total</span>
-                    <span>{formatCurrency(appliedVoucher ? appliedVoucher.finalTotal : calculateTotal(), pricing?.currency || 'INR')}</span>
+                    <span>{formatCurrency(appliedVoucher ? voucherOrderTotal() : calculateTotal(), pricing?.currency || 'INR')}</span>
                   </div>
                 </div>
               )}

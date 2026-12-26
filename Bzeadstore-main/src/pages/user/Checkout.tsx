@@ -686,6 +686,12 @@ const CheckoutForm: React.FC<
   const codPricingInProgress = codPricingLoading || codLiveQuoteLoading;
   const codDisplayTotalAmount = codLiveQuote?.totalAmount ?? totalAmount;
 
+  // Once Stripe reports the amount actually charged (server-authoritative, in the
+  // smallest currency unit), prefer it over the client-computed total so a voucher
+  // applied during payment is reflected in the displayed total.
+  const chargedDisplayTotal =
+    chargedAmount != null ? fromStripeAmount(chargedAmount, checkoutCurrency) : totalAmount;
+
   // ---- Leave-page confirmation dialog (replaces window.confirm) ----
   const [leaveDialog, setLeaveDialog] = useState<{ destination: string } | null>(null);
 
@@ -1541,7 +1547,17 @@ const CheckoutForm: React.FC<
         </div>
         <div className="text-right">
           <span className="text-xs text-gray-500 block leading-tight">Total</span>
-          <span className="text-lg font-bold text-[#b12704]">{fmtCurrency(totalAmount, checkoutCurrency)}</span>
+          <span className="text-lg font-bold text-[#b12704]">{fmtCurrency(chargedDisplayTotal, checkoutCurrency)}</span>
+          {voucherDiscountAmount && voucherDiscountAmount > 0 && (
+            <>
+              <span className="text-[10px] text-[#067d62] block mt-0.5">
+                Discount ({voucherCode || 'VOUCHER'})
+              </span>
+              <span className="text-[10px] text-[#067d62] block">
+                -{fmtCurrency(voucherDiscountAmount, checkoutCurrency)}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -1641,7 +1657,7 @@ const CheckoutForm: React.FC<
             {isLoading ? (
               <><Loader2 size={16} className="animate-spin" /> Processing...</>
             ) : (
-              `PAY NOW — ${fmtCurrency(totalAmount, checkoutCurrency)}`
+              `PAY NOW — ${fmtCurrency(chargedDisplayTotal, checkoutCurrency)}`
             )}
           </button>
         </form>
