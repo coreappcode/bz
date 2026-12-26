@@ -8,7 +8,7 @@
  * Error style matches the rest of the repo: { data, error }.
  */
 import { supabase } from '../supabase';
-import { fromStripeAmount } from '../stripeService';
+import { fromStripeAmount, toStripeAmount } from '../stripeService';
 import { VoucherCartInputSchema } from './types';
 import type {
   Voucher,
@@ -30,6 +30,22 @@ function rpcError(error: unknown): string {
   return String(error ?? 'Unknown error');
 }
 
+/** Convert frontend camelCase VoucherCartInput to the snake_case cart the voucher RPCs expect. */
+export function toRpcCart(cart: VoucherCartInput) {
+  return {
+    currency: cart.currency,
+    shipping_fee: toStripeAmount(cart.shippingFee ?? 0, cart.currency),
+    is_first_order: cart.isFirstOrder ?? false,
+    items: cart.items.map((i) => ({
+      product_id: i.productId,
+      quantity: i.quantity,
+      category_id: i.categoryId ?? null,
+      category_ids: i.categoryIds ?? [],
+      unit_price: toStripeAmount(i.unitPrice, cart.currency),
+    })),
+  };
+}
+
 /** Validate a voucher code against a server-built cart. Changes nothing. */
 export async function validateVoucher(
   code: string,
@@ -39,7 +55,7 @@ export async function validateVoucher(
   VoucherCartInputSchema.parse(cart); // throw early on malformed input
   const { data, error } = await supabase.rpc('voucher_validate', {
     p_code: code,
-    p_cart: cart,
+    p_cart: toRpcCart(cart),
     p_user_id: userId ?? null,
   });
   if (error) return { data: null, error: rpcError(error) };
@@ -72,7 +88,7 @@ export async function redeemVoucher(
     p_code: code,
     p_order_id: orderId,
     p_user_id: userId,
-    p_cart: cart,
+    p_cart: toRpcCart(cart),
   });
   if (error) return { data: null, error: rpcError(error) };
   const raw = data as {
@@ -110,7 +126,7 @@ export async function releaseVoucher(orderId: string): Promise<RpcResult<{ ok: b
 /** Customer: list vouchers available for the current cart. */
 export async function getAvailableVouchers(cart: VoucherCartInput): Promise<RpcResult<{ ok: boolean; vouchers: AvailableVoucher[] }>> {
   VoucherCartInputSchema.parse(cart);
-  const { data, error } = await supabase.rpc('voucher_available', { p_cart: cart });
+  const { data, error } = await supabase.rpc('voucher_available', { p_cart: toRpcCart(cart) });
   if (error) return { data: null, error: rpcError(error) };
   const raw = (data as { ok: boolean; vouchers: AvailableVoucher[] }) || null;
   // Convert server paise/minor units to display rupees at the boundary.

@@ -819,6 +819,7 @@ grant execute on function public.voucher_admin_pause(uuid) to service_role;
 grant execute on function public.voucher_admin_update(uuid, jsonb) to service_role;
 grant execute on function public.voucher_compute_discount(text, bigint, bigint, bigint, bigint) to service_role;
 grant execute on function public.voucher_item_eligible(uuid, uuid, text, text[]) to service_role;
+grant execute on function public.voucher_item_eligible(uuid, uuid, text, text[]) to authenticated;
 grant execute on function public.voucher_validate(text, jsonb, uuid) to service_role;
 grant execute on function public.voucher_release(uuid) to service_role;
 grant execute on function public.voucher_redeem(text, uuid, uuid, jsonb) to service_role;
