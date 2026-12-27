@@ -5,7 +5,7 @@ import { decideAutoApply, type AutoApplyGuardState } from '../../lib/voucher/aut
 const initial: AutoApplyGuardState = { lastCode: null, done: false };
 
 function baseInput(overrides: Partial<Parameters<typeof decideAutoApply>[0]> = {}) {
-  return { linkCode: 'SAVE10', loading: false, hasItems: true, applied: false, ...overrides };
+  return { linkCode: 'SAVE10', loading: false, ready: true, applied: false, ...overrides };
 }
 
 describe('decideAutoApply guard', () => {
@@ -20,9 +20,12 @@ describe('decideAutoApply guard', () => {
     expect(apply).toBe(false);
   });
 
-  it('does not apply when the cart has no items', () => {
-    const { apply } = decideAutoApply(baseInput({ hasItems: false }), initial);
-    expect(apply).toBe(false);
+  it('does not apply while the selected items are empty or prices unresolved', () => {
+    const { apply: notReady } = decideAutoApply(baseInput({ ready: false }), initial);
+    expect(notReady).toBe(false);
+
+    const { apply: ready } = decideAutoApply(baseInput({ ready: true }), initial);
+    expect(ready).toBe(true);
   });
 
   it('does not apply when a voucher is already applied', () => {

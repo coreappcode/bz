@@ -309,14 +309,24 @@ const { user, currentAuthUser } = useAuth();
     if (ok) setVoucherCode('');
   };
 
+  const hasResolvedSelectedPrices = selectedCartItems.every((item) => {
+    return typeof publicPriceMap[item.product.id] === 'number'
+      || typeof pricingByProductId.get(item.product.id)?.publicUnitPrice === 'number'
+      || typeof item.variantPrice === 'number'
+      || typeof item.product.price === 'number';
+  });
+
+  const ready = selectedCartItems.length > 0 && hasResolvedSelectedPrices;
+
   // Auto-apply a voucher code that arrived from a stored link code
   // (sessionStorage / localStorage "bz_voucher_code"). Runs once per code,
-  // only after the cart has finished loading and has items. Never auto-applies
-  // codes the customer typed themselves. Unstable objects are not effect deps.
+  // only after the cart has finished loading and has items with resolved
+  // prices. Never auto-applies codes the customer typed themselves.
+  // Unstable objects are not effect deps.
   useEffect(() => {
     if (!linkCode) return;
     const decision = decideAutoApply(
-      { linkCode, loading, hasItems: cartItems.length > 0, applied: !!appliedVoucher },
+      { linkCode, loading, ready, applied: !!appliedVoucher },
       autoApplyRef.current,
     );
     autoApplyRef.current = decision.next;
@@ -324,14 +334,7 @@ const { user, currentAuthUser } = useAuth();
       handleApplyVoucher(linkCode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linkCode, loading, cartItems.length, appliedVoucher]);
-
-  const hasResolvedSelectedPrices = selectedCartItems.every((item) => {
-    return typeof publicPriceMap[item.product.id] === 'number'
-      || typeof pricingByProductId.get(item.product.id)?.publicUnitPrice === 'number'
-      || typeof item.variantPrice === 'number'
-      || typeof item.product.price === 'number';
-  });
+  }, [linkCode, loading, ready, appliedVoucher]);
   const handleCheckout = () => {
     if (selectedCartItems.length === 0) {
       alert('PLEASE SELECT ANY ITEM TO PROCEED');

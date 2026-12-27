@@ -61,6 +61,30 @@ const shouldRetryCreateOrderWithoutCountry = (message: string): boolean => {
     && (normalized.includes('function') || normalized.includes('parameter') || normalized.includes('signature'));
 };
 
+export interface VoucherApplyOutcome {
+  apply: boolean;
+  voucherError: string | null;
+}
+
+export function evaluateVoucherResult(input: {
+  itemsLength: number;
+  valid: boolean;
+  discountAmount: number;
+  freeShipping: boolean;
+  error: string | null;
+}): VoucherApplyOutcome {
+  if (input.itemsLength === 0) {
+    return { apply: false, voucherError: 'EMPTY_CART' };
+  }
+  if (!input.valid) {
+    return { apply: false, voucherError: input.error ?? 'Could not apply voucher' };
+  }
+  if (input.discountAmount <= 0 && !input.freeShipping) {
+    return { apply: false, voucherError: 'NOT_ELIGIBLE' };
+  }
+  return { apply: true, voucherError: null };
+}
+
 const callCreateOrderSecure = async (params: Record<string, unknown>) => {
   const payload: Record<string, unknown> = { ...params };
   const shippingAddress = payload.p_shipping_address as Record<string, unknown> | null | undefined;
@@ -473,6 +497,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     isFirstOrder?: boolean;
   }): Promise<boolean> => {
     if (!VOUCHER_ENABLED) return false;
+    if (cartInput.items.length === 0) {
+      setVoucherError('EMPTY_CART');
+      return false;
+    }
     setVoucherLoading(true);
     setVoucherError(null);
     setAppliedVoucher(null);
@@ -482,6 +510,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cartWithUser = { ...cartInput, userId: userId || null };
       const result = await safeValidate(code, cartWithUser as any, userId || null);
       if (result.ok && result.data?.valid) {
+        const outcome = evaluateVoucherResult({
+          itemsLength: cartInput.items.length,
+          valid: true,
+          discountAmount: result.data.discountAmount,
+          freeShipping: result.data.freeShipping,
+          error: null,
+        });
+        if (!outcome.apply) {
+          setVoucherError(outcome.voucherError);
+          return false;
+        }
         setAppliedVoucher({
           code: code.toUpperCase(),
           discountAmount: result.data.discountAmount,
