@@ -1,5 +1,5 @@
 export { VOUCHER_ENABLED, isVoucherEnabled } from './flag';
-export { parseVoucherFromUrl } from './url';
+export { parseVoucherFromUrl, buildCustomerVoucherLink } from './url';
 export {
   computeDiscount,
   isItemEligible,
@@ -18,4 +18,5 @@ export type {
   VoucherRedemptionListItem,
   SafeResult,
 } from './types';
+export type { VoucherVisibility } from './types';
 export * from './service';

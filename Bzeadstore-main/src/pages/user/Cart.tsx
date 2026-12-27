@@ -36,19 +36,53 @@ const { user, currentAuthUser } = useAuth();
   const [availableVouchersLoading, setAvailableVouchersLoading] = useState(false);
   const [availableVouchersError, setAvailableVouchersError] = useState<string | null>(null);
 
-  // Dedicated voucher link support: pre-fill from session storage on mount
+  // Dedicated voucher link support: pre-fill from session storage first, then
+  // valid local storage (7 days) on mount.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
+      // sessionStorage first (existing behaviour)
       const stored = sessionStorage.getItem('bz_voucher_code');
       if (stored && stored.trim() && !voucherCode && !appliedVoucher) {
         setVoucherCode(stored.trim());
         sessionStorage.removeItem('bz_voucher_code');
+        return;
+      }
+      // then valid local storage (7 days)
+      const raw = localStorage.getItem('bz_voucher_code');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const now = Date.now();
+        const sevenDays = 7 * 24 * 60 * 60 * 1000;
+        if (
+          parsed?.code
+          && parsed?.ts != null
+          && now - parsed.ts < sevenDays
+          && !voucherCode
+          && !appliedVoucher
+        ) {
+          setVoucherCode(parsed.code);
+          localStorage.removeItem('bz_voucher_code');
+        } else if (parsed?.code) {
+          // expired — remove
+          localStorage.removeItem('bz_voucher_code');
+        }
       }
     } catch {
-      /* sessionStorage unavailable — ignore */
+      /* storage unavailable — ignore */
     }
   }, [voucherCode, appliedVoucher]);
+
+  // Clear stored voucher code once it has been successfully applied.
+  useEffect(() => {
+    if (!appliedVoucher) return;
+    try {
+      sessionStorage.removeItem('bz_voucher_code');
+      localStorage.removeItem('bz_voucher_code');
+    } catch {
+      /* ignore */
+    }
+  }, [appliedVoucher]);
 
   useEffect(() => {
     if (!user && !currentAuthUser) {

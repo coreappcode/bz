@@ -22,6 +22,7 @@ function baseVoucher(overrides: Partial<Voucher> = {}): Voucher {
       allowedUserIds: [],
     },
     createdAt: '2026-01-01T00:00:00Z',
+    visibility: 'PUBLIC',
     ...overrides,
   };
 }

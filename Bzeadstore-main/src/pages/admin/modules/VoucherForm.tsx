@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, X,
 } from 'lucide-react';
-import { VoucherType } from '../../../lib/voucher/types';
+import { VoucherType, VoucherVisibility } from '../../../lib/voucher/types';
 import {
   adminCreateVoucher, adminUpdateVoucher, adminGetVoucherDetails,
   type VoucherCreate, type VoucherUpdate,
@@ -33,6 +33,7 @@ export default function VoucherForm() {
     status: 'DRAFT',
     currency: 'INR',
     stackable: false,
+    visibility: 'PUBLIC',
     createdBy: '',
     eligibility: {
       applicableProductIds: [],
@@ -94,6 +95,7 @@ export default function VoucherForm() {
         stackable: data.stackable as boolean,
         currency: data.currency as string,
         campaign: data.campaign as string | undefined,
+        visibility: (data.visibility as 'PUBLIC' | 'LINK_ONLY') ?? 'PUBLIC',
         createdBy: data.createdBy as string,
       });
       setImmutableFields(locked);
@@ -264,19 +266,21 @@ export default function VoucherForm() {
               {/* Code */}
               <div className="space-y-2">
                 <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
-                  Code <span className="text-red-500" aria-hidden="true">*</span>
+                  Code {form.visibility !== 'LINK_ONLY' ? <span className="text-red-500" aria-hidden="true">*</span> : null}
                 </label>
                 <input
                   type="text"
                   value={form.code || ''}
                   onChange={e => handleInputChange('code', e.target.value.toUpperCase())}
                   disabled={isLocked('code') || isEdit}
-                  placeholder="e.g. SUMMER20"
+                  placeholder={form.visibility === 'LINK_ONLY' && !form.code ? 'will be generated' : 'e.g. SUMMER20'}
                   className={`w-full px-3 py-2 rounded border text-sm ${isLocked('code') || isEdit ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'border-gray-300 focus:ring-1 focus:ring-amber-500 outline-none'}`}
                   maxLength={40}
                 />
                 <p className="text-xs text-gray-500">
-                  4-40 characters. A-Z, 0-9, hyphens, underscores. Stored uppercase.
+                  {form.visibility === 'LINK_ONLY'
+                    ? 'Optional. Left blank, a 12-character code is generated automatically. Stored uppercase.'
+                    : '4-40 characters. A-Z, 0-9, hyphens, underscores. Stored uppercase.'}
                   {isLocked('code') ? ' Locked once redeemed.' : ''}
                 </p>
               </div>
@@ -422,6 +426,27 @@ export default function VoucherForm() {
                   <option value="PAUSED">Paused</option>
                 </select>
                 <p className="text-xs text-gray-500">Expired is set automatically by the system.</p>
+              </div>
+
+              {/* Visibility */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+                  Visibility
+                </label>
+                <select
+                  value={form.visibility}
+                  onChange={e => handleInputChange('visibility', e.target.value as VoucherVisibility)}
+                  disabled={isEdit && isLocked('code')}
+                  className={`w-full px-3 py-2 rounded border text-sm ${isEdit && isLocked('code') ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'border-gray-300 focus:ring-1 focus:ring-amber-500 outline-none'}`}
+                >
+                  <option value="PUBLIC">Public (listed to customers)</option>
+                  <option value="LINK_ONLY">Link only (not listed, redeemable via direct link)</option>
+                </select>
+                <p className="text-xs text-gray-500">
+                  {form.visibility === 'LINK_ONLY'
+                    ? 'Not shown in the public vouchers list. Customers redeem using the direct link from the voucher details page.'
+                    : 'Shown in the public vouchers list and redeemable by any customer.'}
+                </p>
               </div>
 
               {/* Usage limits */}

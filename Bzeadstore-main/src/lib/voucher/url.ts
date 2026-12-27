@@ -19,3 +19,18 @@ export function parseVoucherFromUrl(url: string): string | null {
   if (!/^[A-Za-z0-9_-]+$/.test(code)) return null;
   return code;
 }
+
+/**
+ * Builds the customer-facing voucher link.
+ *
+ * Uses VITE_PUBLIC_SITE_URL when set, otherwise window.location.origin.
+ * Appends "/cart?voucher=" with the code URL-encoded.
+ */
+export function buildCustomerVoucherLink(code: string): string {
+  const base =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined)
+      : undefined;
+  const origin = base || (typeof window !== 'undefined' ? window.location.origin : '');
+  return `${origin}/cart?voucher=${encodeURIComponent(code)}`;
+}

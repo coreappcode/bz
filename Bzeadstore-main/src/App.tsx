@@ -491,17 +491,19 @@ function App() {
 
   // ── Dedicated voucher link support ──
   // Opening the site with ?voucher=CODE stores the code in session storage
-  // and removes the parameter from the visible URL. The cart/checkout pages
-  // read it from session storage and pre-fill/apply it.
+  // and local storage (valid 7 days) and removes the parameter from the visible URL.
+  // The cart/checkout pages read it from session storage first, then valid local storage.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const voucherCode = params.get('voucher');
     if (voucherCode && voucherCode.trim()) {
+      const code = voucherCode.trim();
       try {
-        sessionStorage.setItem('bz_voucher_code', voucherCode.trim());
+        sessionStorage.setItem('bz_voucher_code', code);
+        localStorage.setItem('bz_voucher_code', JSON.stringify({ code, ts: Date.now() }));
       } catch {
-        /* sessionStorage unavailable — ignore */
+        /* sessionStorage/localStorage unavailable — ignore */
       }
       // Remove the parameter from the visible URL without reloading
       params.delete('voucher');

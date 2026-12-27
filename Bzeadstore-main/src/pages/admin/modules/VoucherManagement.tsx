@@ -301,6 +301,7 @@ export default function VoucherManagement() {
               <th className="px-4 py-3 font-semibold text-gray-600 cursor-pointer hover:bg-gray-100" onClick={() => handleSort('campaign')}>
                 Campaign <SortIndicator sort={filters.sort} order={filters.order} field="campaign" />
               </th>
+              <th className="px-4 py-3 font-semibold text-gray-600 text-left">Visibility</th>
               <th className="px-4 py-3 font-semibold text-gray-600 text-right">Uses</th>
               <th className="px-4 py-3 font-semibold text-gray-600 text-right">Actions</th>
             </tr>
@@ -308,7 +309,7 @@ export default function VoucherManagement() {
           <tbody className="divide-y divide-gray-100">
             {filteredVouchers.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-gray-400">
+                <td colSpan={9} className="px-4 py-10 text-center text-gray-400">
                   No vouchers found.
                 </td>
               </tr>
@@ -334,6 +335,11 @@ export default function VoucherManagement() {
                 </td>
                 <td className="px-4 py-3 text-sm">
                   {voucher.campaign || '—'}
+                </td>
+                <td className="px-4 py-3 text-sm">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${voucher.visibility === 'LINK_ONLY' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                    {voucher.visibility === 'LINK_ONLY' ? 'Link only' : 'Public'}
+                  </span>
                 </td>
                 <td className="px-4 py-3 text-sm text-right">
                   {voucher.usageLimitTotal ? `${0} / ${voucher.usageLimitTotal}` : 0}

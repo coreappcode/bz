@@ -12,6 +12,9 @@ import { z } from 'zod';
 export const VoucherType = z.enum(['PERCENTAGE', 'FIXED_AMOUNT', 'FREE_SHIPPING']);
 export type VoucherType = z.infer<typeof VoucherType>;
 
+export const VoucherVisibility = z.enum(['PUBLIC', 'LINK_ONLY']);
+export type VoucherVisibility = z.infer<typeof VoucherVisibility>;
+
 export const VoucherStatus = z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'EXPIRED']);
 export type VoucherStatus = z.infer<typeof VoucherStatus>;
 
@@ -76,6 +79,7 @@ export const VoucherSchema = z.object({
     .regex(/^[A-Z0-9_-]+$/, 'Campaign must match ^[A-Z0-9_-]{1,40}$')
     .optional()
     .nullable(),
+  visibility: VoucherVisibility.default('PUBLIC'),
   createdBy: z.string().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
@@ -137,7 +141,8 @@ export const VoucherCreateSchema = z.object({
     .min(4, 'Code must be at least 4 characters')
     .max(40, 'Code must not exceed 40 characters')
     .regex(/^[A-Z0-9_-]+$/, 'Code may only contain A-Z, 0-9, hyphens and underscores')
-    .trim(),
+    .trim()
+    .optional(),
   name: z.string().min(1, 'Name is required').max(200, 'Name must not exceed 200 characters').trim(),
   description: z.string().max(1000).optional().default(''),
   type: VoucherType,
@@ -156,8 +161,16 @@ export const VoucherCreateSchema = z.object({
     .regex(/^[A-Z0-9_-]{1,40}$/, 'Campaign must match ^[A-Z0-9_-]{1,40}$')
     .optional()
     .nullable(),
+  visibility: VoucherVisibility.optional().default('PUBLIC'),
   createdBy: z.string(),
-});
+})
+.refine(
+  (data) => data.visibility === 'LINK_ONLY' || !!data.code,
+  {
+    path: ['code'],
+    message: 'Code is required unless visibility is LINK_ONLY',
+  }
+);
 export type VoucherCreate = z.infer<typeof VoucherCreateSchema>;
 
 // value validation is type-dependent (handled in service):
@@ -179,6 +192,7 @@ export const VoucherUpdateSchema = z.object({
   eligibility: VoucherEligibilitySchema.optional(),
   stackable: z.boolean().optional(),
   campaign: z.string().regex(/^[A-Z0-9_-]{1,40}$/).optional().nullable(),
+  visibility: VoucherVisibility.optional(),
 });
 export type VoucherUpdate = z.infer<typeof VoucherUpdateSchema>;
 

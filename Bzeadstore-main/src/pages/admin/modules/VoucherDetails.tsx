@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, CreditCard, X } from 'lucide-react';
 import { TableSkeleton } from '../../../components/common/Skeleton';
-import { adminGetVoucherDetails, adminGetVoucherRedemptions, type VoucherRedemptionListItem } from '../../../lib/voucher';
+import { adminGetVoucherDetails, adminGetVoucherRedemptions, buildCustomerVoucherLink, type VoucherRedemptionListItem } from '../../../lib/voucher';
 import VoucherStats from './VoucherStats';
 import VoucherRedemptionsTable from './VoucherRedemptionsTable';
 
@@ -19,6 +19,7 @@ export default function VoucherDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [redemptions, setRedemptions] = useState<VoucherRedemptionListItem[]>([]);
   const [redemptionsTotal, setRedemptionsTotal] = useState(0);
   const [redemptionsPage, _setRedemptionsPage] = useState(1);
@@ -67,12 +68,22 @@ export default function VoucherDetails() {
     );
   }
 
-  const { code, name, type, value, maxDiscountAmount, minOrderAmount, startsAt, expiresAt, status, usageLimitTotal, currency, campaign, stackable, createdAt, stats } = voucher as any;
+  const { code, name, type, value, maxDiscountAmount, minOrderAmount, startsAt, expiresAt, status, usageLimitTotal, currency, campaign, stackable, visibility, createdAt, stats } = voucher as any;
+
+  const customerLink = buildCustomerVoucherLink(code);
 
   const handleCopyCode = () => {
     navigator.clipboard.writeText(code);
     setSuccessMsg('Code copied to clipboard');
-    setTimeout(() => setSuccessMsg(null), 2000);
+    setLinkCopied(false);
+    setTimeout(() => { setSuccessMsg(null); setLinkCopied(false); }, 2000);
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(customerLink);
+    setLinkCopied(true);
+    setSuccessMsg('Customer link copied to clipboard');
+    setTimeout(() => { setLinkCopied(false); setSuccessMsg(null); }, 2000);
   };
 
   return (
@@ -116,12 +127,48 @@ export default function VoucherDetails() {
                 <dt className="text-gray-500 font-medium">Min Order</dt><dd className="text-gray-900">{minOrderAmount > 0 ? formatMoney(minOrderAmount, currency) : 'None'}</dd>
                 <dt className="text-gray-500 font-medium">Currency</dt><dd className="text-gray-900">{currency}</dd>
                 <dt className="text-gray-500 font-medium">Campaign</dt><dd className="text-gray-900">{campaign || '—'}</dd>
+                <dt className="text-gray-500 font-medium">Visibility</dt><dd className="text-gray-900 capitalize">{visibility}</dd>
                 <dt className="text-gray-500 font-medium">Stackable</dt><dd className="text-gray-900">{stackable ? 'Yes' : 'No'}</dd>
                 <dt className="text-gray-500 font-medium">Status</dt><dd className="text-gray-900 capitalize">{status}</dd>
                 <dt className="text-gray-500 font-medium">Starts At</dt><dd className="text-gray-900">{formatDate(startsAt)}</dd>
                 <dt className="text-gray-500 font-medium">Expires At</dt><dd className="text-gray-900">{formatDate(expiresAt)}</dd>
                 <dt className="text-gray-500 font-medium">Created At</dt><dd className="text-gray-900">{formatDate(createdAt)}</dd>
               </dl>
+            </div>
+
+            {/* Customer link */}
+            <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6">
+              <h2 className="text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                <Copy className="w-4 h-4" /> Customer Link
+              </h2>
+              <p className="text-xs text-gray-500 mb-3">
+                Share this link with the customer. Only customers who open this link can redeem the voucher.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customerLink}
+                  readOnly
+                  className="flex-1 px-3 py-2 rounded border border-gray-300 text-sm font-mono focus:ring-1 focus:ring-amber-500 outline-none"
+                />
+                <button
+                  onClick={handleCopyLink}
+                  disabled={linkCopied}
+                  className="px-4 py-2.5 bg-amber-600 text-white rounded-lg font-semibold text-sm hover:bg-amber-700 disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  {linkCopied ? (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Copy link</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <VoucherRedemptionsTable redemptions={redemptions} total={redemptionsTotal} page={redemptionsPage} limit={redemptionsLimit} />
