@@ -1,4 +1,5 @@
 export { VOUCHER_ENABLED, isVoucherEnabled } from './flag';
+export { parseVoucherFromUrl } from './url';
 export {
   computeDiscount,
   isItemEligible,

@@ -14,6 +14,7 @@ import {
   useNativeBackButton,
   useNativePagePersist,
   useNativePullToRefresh,
+  useNativeVoucherDeepLink,
 } from './mobile/nativeRuntime';
 import { openExternalUrl } from './mobile/externalLinks';
 import { BzeadHomePage } from './pages/BzeadHomePage';
@@ -231,6 +232,7 @@ const NativeRuntimeGuard: React.FC<{ children: (refreshEpoch: number) => React.R
 
   useNativeBackButton(location.pathname);
   useNativePagePersist(location.pathname);
+  useNativeVoucherDeepLink();
 
   const handleRefresh = useCallback(async () => {
     setRefreshEpoch((prev) => prev + 1);
