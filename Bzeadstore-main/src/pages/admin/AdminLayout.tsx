@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import AdminHeader from './components/AdminHeader';
 import AdminSidebar from './components/AdminSidebar';
 import { PageSkeleton } from '../../components/common/Skeleton';
+import { VOUCHER_ENABLED } from '../../lib/voucher';
 
 export const AdminLayout: React.FC = () => {
   const { currentAuthUser, user, loading } = useAuth();
@@ -51,7 +52,9 @@ export const AdminLayout: React.FC = () => {
     { icon: <ShoppingCart size={18} />, label: 'Orders', path: '/admin/orders' },
     { icon: <Package size={18} />, label: 'Products', path: '/admin/products' },
     { icon: <DollarSign size={18} />, label: 'Accounts', path: '/admin/accounts' },
-    { icon: <Tag size={18} />, label: 'Vouchers', path: '/admin/vouchers' },
+    ...(VOUCHER_ENABLED
+      ? [{ icon: <Tag size={18} />, label: 'Vouchers', path: '/admin/vouchers' }]
+      : []),
     { icon: <Inbox size={18} />, label: 'Inbox', path: '/admin/inbox', placeholder: true },
   ];
 

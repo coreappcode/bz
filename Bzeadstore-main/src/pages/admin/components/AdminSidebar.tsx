@@ -18,7 +18,10 @@ import {
   FolderTree,
   Truck,
   Building2,
+  Tag,
 } from 'lucide-react';
+
+import { VOUCHER_ENABLED } from '../../../lib/voucher';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -123,6 +126,20 @@ const menuItems: MenuItem[] = [
     icon: <FolderTree size={20} />,
     path: '/admin/categories',
   },
+  ...(VOUCHER_ENABLED
+    ? [
+        {
+          label: 'Vouchers',
+          icon: <Tag size={20} />,
+          path: '/admin/vouchers',
+          children: [
+            { label: 'All Vouchers', icon: <Tag size={16} />, path: '/admin/vouchers' },
+            { label: 'Create Voucher', icon: <Tag size={16} />, path: '/admin/vouchers/new' },
+            { label: 'Campaigns', icon: <Tag size={16} />, path: '/admin/vouchers/campaigns' },
+          ],
+        },
+      ]
+    : []),
 ];
 
 export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
