@@ -39,6 +39,22 @@ import { safeRedeem, safeValidate, VOUCHER_ENABLED } from '../../lib/voucher';
 const PLATFORM_FEE_RATE = 0.03;
 
 /**
+ * Compare the server-computed voucher final_total (rupees, service-boundary
+ * units) against the amount Stripe actually charged (paise). Returns true when
+ * they match or when there is no charged amount to compare against. The caller
+ * logs a console.error on mismatch but must NOT change the recorded payment:
+ * Stripe's charged amount is authoritative.
+ */
+export function voucherFinalTotalMatchesCharged(
+  finalTotalRupees: number | null | undefined,
+  chargedAmountPaise: number | null | undefined,
+  currency: string,
+): boolean {
+  if (chargedAmountPaise == null || finalTotalRupees == null) return true;
+  return toStripeAmount(finalTotalRupees, currency) === chargedAmountPaise;
+}
+
+/**
  * Build the order invoice as a PDF email attachment (base64). Returns undefined
  * on any failure so the order-confirmation email still goes out without it.
  */
@@ -1030,6 +1046,17 @@ const CheckoutForm: React.FC<
             );
             if (redeemResult.ok && redeemResult.data?.ok) {
               // Redemption recorded against the real order. Discount applied.
+              // Payment amount is NOT changed: Stripe's charged amount is authoritative.
+              if (!voucherFinalTotalMatchesCharged(redeemResult.data.finalTotal, chargedAmount, checkoutCurrency)) {
+                console.error('[voucher] server final_total does not match Stripe charged amount', {
+                  orderId: order.id,
+                  voucherCode,
+                  finalTotal: redeemResult.data.finalTotal,
+                  expectedChargedPaise: toStripeAmount(redeemResult.data.finalTotal, checkoutCurrency),
+                  chargedAmountPaise: chargedAmount,
+                  currency: checkoutCurrency,
+                });
+              }
             } else {
               // Redeem failed after the customer already paid the discounted amount.
               // Do NOT change the recorded payment, do NOT auto-refund or re-charge.
