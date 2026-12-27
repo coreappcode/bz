@@ -36,7 +36,7 @@ interface CartContextType {
   appliedVoucher: { code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; currency: string; reason?: string } | null;
   voucherLoading: boolean;
   voucherError: string | null;
-  applyVoucher: (code: string, cartInput: { currency: string; shippingFee: number; items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>; userId?: string; isFirstOrder?: boolean }) => Promise<void>;
+  applyVoucher: (code: string, cartInput: { currency: string; shippingFee: number; items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>; userId?: string; isFirstOrder?: boolean }) => Promise<boolean>;
   removeVoucher: () => void;
 }
 
@@ -471,11 +471,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>;
     userId?: string;
     isFirstOrder?: boolean;
-  }) => {
-    if (!VOUCHER_ENABLED) return;
+  }): Promise<boolean> => {
+    if (!VOUCHER_ENABLED) return false;
     setVoucherLoading(true);
     setVoucherError(null);
     setAppliedVoucher(null);
+    let ok = false;
     try {
       const { userId } = cartInput;
       const cartWithUser = { ...cartInput, userId: userId || null };
@@ -488,6 +489,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           finalTotal: result.data.finalTotal,
           currency: cartInput.currency,
         });
+        ok = true;
       } else {
         const reason = result.data?.reason ?? result.error ?? 'Could not apply voucher';
         setVoucherError(reason);
@@ -498,6 +500,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setVoucherLoading(false);
     }
+    return ok;
   }, []);
 
   const removeVoucher = useCallback(() => {

@@ -125,4 +125,50 @@ begin
   raise notice 'Scenario 5 PASS: generated link-only code is 12 uppercase hex chars: %', gen_code;
 end $$;
 
+-- ── Scenario 6: Authenticated customer sees only PUBLIC vouchers directly ──
+-- The RLS policy must filter out LINK_ONLY vouchers from direct table reads.
+do $$
+declare
+  codes text[];
+begin
+  set request.jwt.claims = '{"sub": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "role": "authenticated"}';
+
+  insert into public.voucher_vouchers (id, code, status, visibility, currency, type, value, min_order_amount) values
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaac1', 'PUBLINK', 'ACTIVE', 'PUBLIC', 'INR', 'PERCENTAGE', 10, 0),
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaac2', 'LNKONLY', 'ACTIVE', 'LINK_ONLY', 'INR', 'PERCENTAGE', 10, 0)
+  on conflict (code) do update set status='ACTIVE', visibility=excluded.visibility, deleted_at=null;
+
+  select array_agg(code order by code) into codes
+  from public.voucher_vouchers
+  where code in ('PUBLINK','LNKONLY');
+
+  if array_position(codes, 'LNKONLY') is not null then
+    raise exception 'S6 customer should not see LINK_ONLY voucher directly, got %', codes;
+  end if;
+  if array_position(codes, 'PUBLINK') is null then
+    raise exception 'S6 customer should see PUBLIC voucher PUBLINK directly, got %', codes;
+  end if;
+  raise notice 'Scenario 6 PASS: authenticated customer sees only PUBLIC vouchers directly (%s)', codes;
+end $$;
+
+-- ── Scenario 7: Admin (service_role bypasses RLS) sees all vouchers directly ──
+do $$
+declare
+  codes text[];
+begin
+  set request.jwt.claims = '{"role": "service_role"}';
+
+  select array_agg(code order by code) into codes
+  from public.voucher_vouchers
+  where code in ('PUBLINK','LNKONLY');
+
+  if array_position(codes, 'PUBLINK') is null then
+    raise exception 'S7 admin should see PUBLIC voucher PUBLINK directly, got %', codes;
+  end if;
+  if array_position(codes, 'LNKONLY') is null then
+    raise exception 'S7 admin should see LINK_ONLY voucher LNKONLY directly, got %', codes;
+  end if;
+  raise notice 'Scenario 7 PASS: admin sees all vouchers directly (%s)', codes;
+end $$;
+
 rollback;

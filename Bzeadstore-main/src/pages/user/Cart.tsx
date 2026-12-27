@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Header } from '../../components/layout/Header';
 import { Footer } from '../../components/layout/Footer';
 
@@ -13,6 +13,7 @@ import { calculateCheckoutPricing, fetchPublicProductPrices, type CheckoutPricin
 import { useDestinationCountry } from '../../hooks/useDestinationCountry';
 import { isNativePlatform } from '../../mobile/nativePlatform';
 import { VOUCHER_ENABLED, availableVouchers, type AvailableVoucher } from '../../lib/voucher';
+import { decideAutoApply, type AutoApplyGuardState } from '../../lib/voucher/autoApply';
 
 export const CartPage: React.FC = () => {
 const { user, currentAuthUser } = useAuth();
@@ -36,6 +37,12 @@ const { user, currentAuthUser } = useAuth();
   const [availableVouchersLoading, setAvailableVouchersLoading] = useState(false);
   const [availableVouchersError, setAvailableVouchersError] = useState<string | null>(null);
 
+  // Guard so a stored link code is auto-applied at most once per code.
+  const autoApplyRef = useRef<AutoApplyGuardState>({ lastCode: null, done: false });
+  // Code that arrived from a stored link (sessionStorage / localStorage "bz_voucher_code").
+  // Only codes from storage are auto-applied; codes the customer types are not.
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+
   // Dedicated voucher link support: pre-fill from session storage first, then
   // valid local storage (7 days) on mount.
   useEffect(() => {
@@ -45,6 +52,7 @@ const { user, currentAuthUser } = useAuth();
       const stored = sessionStorage.getItem('bz_voucher_code');
       if (stored && stored.trim() && !voucherCode && !appliedVoucher) {
         setVoucherCode(stored.trim());
+        setLinkCode(stored.trim());
         sessionStorage.removeItem('bz_voucher_code');
         return;
       }
@@ -62,6 +70,7 @@ const { user, currentAuthUser } = useAuth();
           && !appliedVoucher
         ) {
           setVoucherCode(parsed.code);
+          setLinkCode(parsed.code);
           localStorage.removeItem('bz_voucher_code');
         } else if (parsed?.code) {
           // expired — remove
@@ -274,6 +283,49 @@ const { user, currentAuthUser } = useAuth();
     })();
   }, [selectedCartItems, currency, publicPriceMap, pricingByProductId, user?.id, currentAuthUser?.userId]);
 
+  const handleApplyVoucher = async (code?: string) => {
+    const c = (code || voucherCode).trim();
+    if (!c) return;
+    const cartInput = {
+      currency,
+      shippingFee: 0,
+      items: selectedCartItems.map((item) => ({
+        productId: item.product.id,
+        unitPrice:
+          item.variantPrice ??
+          publicPriceMap[item.product.id] ??
+          pricingByProductId.get(item.product.id)?.publicUnitPrice ??
+          item.product.price,
+        quantity: item.quantity,
+        categoryId: (item.product as any)?.category_id || undefined,
+        categoryIds: (item.product as any)?.category_ids || undefined,
+      })),
+      userId: user?.id || currentAuthUser?.userId || undefined,
+      isFirstOrder: false,
+    };
+    const ok = await applyVoucher(c, cartInput);
+    // Leave the code in the box on failure so the user sees it with the error
+    // message; only clear it when the voucher was actually applied.
+    if (ok) setVoucherCode('');
+  };
+
+  // Auto-apply a voucher code that arrived from a stored link code
+  // (sessionStorage / localStorage "bz_voucher_code"). Runs once per code,
+  // only after the cart has finished loading and has items. Never auto-applies
+  // codes the customer typed themselves. Unstable objects are not effect deps.
+  useEffect(() => {
+    if (!linkCode) return;
+    const decision = decideAutoApply(
+      { linkCode, loading, hasItems: cartItems.length > 0, applied: !!appliedVoucher },
+      autoApplyRef.current,
+    );
+    autoApplyRef.current = decision.next;
+    if (decision.apply) {
+      handleApplyVoucher(linkCode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkCode, loading, cartItems.length, appliedVoucher]);
+
   const hasResolvedSelectedPrices = selectedCartItems.every((item) => {
     return typeof publicPriceMap[item.product.id] === 'number'
       || typeof pricingByProductId.get(item.product.id)?.publicUnitPrice === 'number'
@@ -351,30 +403,6 @@ const { user, currentAuthUser } = useAuth();
       default:
         return reason || 'Could not apply coupon.';
     }
-  };
-
-  const handleApplyVoucher = async () => {
-    const code = voucherCode.trim();
-    if (!code) return;
-    const cartInput = {
-      currency,
-      shippingFee: 0,
-      items: selectedCartItems.map((item) => ({
-        productId: item.product.id,
-        unitPrice:
-          item.variantPrice ??
-          publicPriceMap[item.product.id] ??
-          pricingByProductId.get(item.product.id)?.publicUnitPrice ??
-          item.product.price,
-        quantity: item.quantity,
-        categoryId: (item.product as any)?.category_id || undefined,
-        categoryIds: (item.product as any)?.category_ids || undefined,
-      })),
-      userId: user?.id || currentAuthUser?.userId || undefined,
-      isFirstOrder: false,
-    };
-    await applyVoucher(code, cartInput);
-    setVoucherCode('');
   };
 
   /* ─── Compute display subtotal from selected items (L1: convert each to user currency) ─── */
@@ -661,7 +689,7 @@ const { user, currentAuthUser } = useAuth();
                         aria-invalid={!!voucherError}
                       />
                       <button
-                        onClick={handleApplyVoucher}
+                        onClick={() => handleApplyVoucher()}
                         disabled={voucherLoading || !voucherCode.trim()}
                         className="absolute right-1 top-1 py-1.5 px-3 bg-[#ff9900] text-white rounded-[8px] text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#e88700] transition-colors"
                         aria-label="Apply coupon"
