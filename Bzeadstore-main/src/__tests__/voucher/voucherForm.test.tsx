@@ -114,4 +114,52 @@ describe('VoucherForm currency conversion', () => {
       expect(String((screen.getByPlaceholderText('e.g. 500') as HTMLInputElement).value)).toBe('500')
     );
   });
+
+  it('Value field keeps what the user typed ("20" shows "20", not "020")', async () => {
+    mockAdminCreateVoucher.mockResolvedValue({
+      ok: true,
+      data: { ok: true, id: 'v1', code: 'TEST20' },
+      error: undefined,
+    });
+
+    renderCreate();
+
+    const valueInput = screen.getByPlaceholderText('1-100');
+    fireEvent.change(valueInput, { target: { value: '20' } });
+
+    expect(String((valueInput as HTMLInputElement).value)).toBe('20');
+  });
+
+  it('shows validation error when Value is empty on save', async () => {
+    mockAdminCreateVoucher.mockResolvedValue({
+      ok: true,
+      data: { ok: true, id: 'v1', code: 'EMPTY' },
+      error: undefined,
+    });
+
+    renderCreate();
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Voucher/ }));
+
+    await waitFor(() => expect(screen.getByText(/Value must be between 1 and 100 for a percentage voucher/)).toBeInTheDocument());
+    expect(mockAdminCreateVoucher).not.toHaveBeenCalled();
+  });
+
+  it('shows validation error when Value is out of range (150)', async () => {
+    mockAdminCreateVoucher.mockResolvedValue({
+      ok: true,
+      data: { ok: true, id: 'v1', code: 'RANGE' },
+      error: undefined,
+    });
+
+    renderCreate();
+
+    const valueInput = screen.getByPlaceholderText('1-100');
+    fireEvent.change(valueInput, { target: { value: '150' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Voucher/ }));
+
+    await waitFor(() => expect(screen.getByText(/Value must be between 1 and 100 for a percentage voucher/)).toBeInTheDocument());
+    expect(mockAdminCreateVoucher).not.toHaveBeenCalled();
+  });
 });

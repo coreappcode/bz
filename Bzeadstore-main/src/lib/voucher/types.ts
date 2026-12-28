@@ -80,6 +80,7 @@ export const VoucherSchema = z.object({
     .optional()
     .nullable(),
   visibility: VoucherVisibility.default('PUBLIC'),
+  redeemedCount: z.number().int().nonnegative().optional(),
   createdBy: z.string().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),

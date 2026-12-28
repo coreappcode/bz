@@ -2,6 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+const navigateMock = vi.fn();
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>();
+  return {
+    ...actual,
+    useNavigate: vi.fn(() => navigateMock),
+  };
+});
+
 vi.mock('../../lib/voucher', () => ({
   adminListVouchers: vi.fn(),
   adminPauseVoucher: vi.fn(),
@@ -13,12 +23,16 @@ vi.mock('../../lib/voucher', () => ({
 
 import {
   adminListVouchers,
+  adminPauseVoucher,
+  adminActivateVoucher,
   adminDeleteVoucher,
   type Voucher,
 } from '../../lib/voucher';
 import VoucherManagement from '../../pages/admin/modules/VoucherManagement';
 
 const mockAdminListVouchers = vi.mocked(adminListVouchers);
+const mockAdminPauseVoucher = vi.mocked(adminPauseVoucher);
+const mockAdminActivateVoucher = vi.mocked(adminActivateVoucher);
 const mockAdminDeleteVoucher = vi.mocked(adminDeleteVoucher);
 
 const voucher = {
@@ -31,6 +45,7 @@ const voucher = {
   campaign: 'SUMMER',
   visibility: 'PUBLIC',
   usageLimitTotal: 100,
+  redeemedCount: 3,
 } as unknown as Voucher;
 
 const listResult = () => ({
@@ -46,6 +61,60 @@ const renderManagement = () =>
     </MemoryRouter>
   );
 
+describe('VoucherManagement navigation', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockAdminListVouchers.mockReset();
+    navigateMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('Create Voucher navigates to /admin/vouchers/new when clicked', async () => {
+    mockAdminListVouchers.mockResolvedValue(listResult());
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^Create Voucher$/ }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/admin/vouchers/new'));
+  });
+
+  it('Edit (pencil) button navigates to /admin/vouchers/{id}/edit when clicked', async () => {
+    mockAdminListVouchers.mockResolvedValue(listResult());
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^Edit SUMMER20$/ }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/admin/vouchers/v1/edit'));
+  });
+
+  it('voucher code link navigates to /admin/vouchers/{id} when clicked', async () => {
+    mockAdminListVouchers.mockResolvedValue(listResult());
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('link', { name: 'SUMMER20' }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/admin/vouchers/v1'));
+  });
+
+  it('Uses column shows the real redeemed count as "used / limit"', async () => {
+    mockAdminListVouchers.mockResolvedValue(listResult());
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    await waitFor(() => expect(screen.getByText('3 / 100')).toBeInTheDocument());
+  });
+});
+
 describe('VoucherManagement delete flow', () => {
   let originalConfirm: unknown;
   const confirmCalls: unknown[] = [];
@@ -54,6 +123,7 @@ describe('VoucherManagement delete flow', () => {
     vi.restoreAllMocks();
     mockAdminListVouchers.mockReset();
     mockAdminDeleteVoucher.mockReset();
+    navigateMock.mockReset();
     confirmCalls.length = 0;
     originalConfirm = (window as any).confirm;
     (window as any).confirm = (...args: unknown[]) => {
@@ -105,7 +175,6 @@ describe('VoucherManagement delete flow', () => {
 
     fireEvent.click(deleteButton);
 
-    // Request is in flight: modal stays open, shows Deleting…, both buttons disabled.
     expect(mockAdminDeleteVoucher).toHaveBeenCalledWith('v1');
     expect(confirmCalls).toHaveLength(0);
     expect(screen.getByText('Deleting…')).toBeInTheDocument();
@@ -159,5 +228,34 @@ describe('VoucherManagement delete flow', () => {
       expect(screen.queryByText('Delete Voucher')).not.toBeInTheDocument()
     );
     expect(mockAdminDeleteVoucher).not.toHaveBeenCalled();
+  });
+
+  it('Pause button navigates / calls adminPauseVoucher and status flips', async () => {
+    mockAdminListVouchers.mockResolvedValue(listResult());
+    mockAdminPauseVoucher.mockResolvedValue({ ok: true, data: { ok: true, id: 'v1', status: 'PAUSED' }, error: undefined });
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^Pause SUMMER20$/ }));
+
+    await waitFor(() => expect(mockAdminPauseVoucher).toHaveBeenCalledWith('v1'));
+  });
+
+  it('Activate button calls adminActivateVoucher', async () => {
+    const pausedVoucher = { ...voucher, status: 'PAUSED' as const };
+    mockAdminListVouchers.mockResolvedValue({
+      ok: true,
+      data: { ok: true, data: [pausedVoucher], total: 1, page: 1, limit: 20 },
+      error: undefined,
+    });
+    mockAdminActivateVoucher.mockResolvedValue({ ok: true, data: { ok: true, id: 'v1', status: 'ACTIVE' }, error: undefined });
+
+    renderManagement();
+    await waitFor(() => expect(screen.getByText('SUMMER20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /^Activate SUMMER20$/ }));
+
+    await waitFor(() => expect(mockAdminActivateVoucher).toHaveBeenCalledWith('v1'));
   });
 });

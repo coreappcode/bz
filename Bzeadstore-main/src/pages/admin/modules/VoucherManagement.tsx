@@ -1,6 +1,7 @@
 import {
   useCallback, useEffect, useMemo, useState,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus, Search, Trash2, ChevronLeft, ChevronRight,
   Pause, Play, Edit, Download, Tag, X,
@@ -35,6 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function VoucherManagement() {
+  const navigate = useNavigate();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -143,7 +145,7 @@ export default function VoucherManagement() {
     }
   };
 
-  const openBulkDialog = () => setBulkDialogOpen(true);
+  const openBulkDialog = () => { setBulkDialogOpen(true); setDeleteConfirmId(null); setDeleteError(null); };
   const closeBulkDialog = () => setBulkDialogOpen(false);
 
   const handleBulkSuccess = (result: { created: number; duplicates: number; requested: number }) => {
@@ -192,7 +194,7 @@ export default function VoucherManagement() {
             <Download className="w-4 h-4" /> Bulk Generate
           </button>
           <button
-            onClick={() => {}}
+            onClick={() => navigate('/admin/vouchers/new')}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700"
           >
             <Plus className="w-4 h-4" /> Create Voucher
@@ -322,7 +324,13 @@ export default function VoucherManagement() {
             {filteredVouchers.map(voucher => (
               <tr key={voucher.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-mono text-sm">
-                  {voucher.code}
+                  <a
+                    href={`/admin/vouchers/${voucher.id}`}
+                    onClick={(e) => { e.preventDefault(); navigate(`/admin/vouchers/${voucher.id}`); }}
+                    className="text-blue-600 hover:underline focus:outline-none focus:ring-1 focus:ring-blue-600 rounded"
+                  >
+                    {voucher.code}
+                  </a>
                 </td>
                 <td className="px-4 py-3 text-sm">
                   {voucher.name || '—'}
@@ -347,7 +355,9 @@ export default function VoucherManagement() {
                   </span>
                 </td>
                 <td className="px-4 py-3 text-sm text-right">
-                  {voucher.usageLimitTotal ? `${0} / ${voucher.usageLimitTotal}` : 0}
+                  {voucher.usageLimitTotal != null
+                    ? `${voucher.redeemedCount ?? 0} / ${voucher.usageLimitTotal}`
+                    : voucher.redeemedCount ?? 0}
                 </td>
                 <td className="px-4 py-3 text-sm text-right">
                   <div className="flex items-center justify-end gap-1.5">
@@ -373,7 +383,7 @@ export default function VoucherManagement() {
                       </button>
                     )}
                     <button
-                      onClick={() => {}}
+                      onClick={() => navigate(`/admin/vouchers/${voucher.id}/edit`)}
                       className="p-1.5 rounded hover:bg-blue-50 text-blue-600"
                       title="Edit"
                       aria-label={`Edit ${voucher.code}`}
@@ -381,7 +391,7 @@ export default function VoucherManagement() {
                       <Edit className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => { setDeleteError(null); setDeleteConfirmId(voucher.id); }}
+                      onClick={() => { setDeleteError(null); setDeleteConfirmId(voucher.id); setBulkDialogOpen(false); }}
                       className="p-1.5 rounded hover:bg-red-50 text-red-600"
                       title="Delete"
                       aria-label={`Delete ${voucher.code}`}

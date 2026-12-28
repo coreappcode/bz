@@ -216,8 +216,18 @@ export async function deleteVoucher(id: string): Promise<RpcResult<{ ok: boolean
 export async function listVouchers(filters: VoucherListFilters): Promise<RpcResult<{ ok: boolean; data: Voucher[]; total: number; page: number; limit: number }>> {
   const { data, error } = await supabase.rpc('voucher_admin_list', { p: filters });
   if (error) return { data: null, error: rpcError(error) };
+  const raw = (data as { ok: boolean; data: unknown[]; total: number; page: number; limit: number }) || null;
   return {
-    data: (data as { ok: boolean; data: Voucher[]; total: number; page: number; limit: number }) || null,
+    data: {
+      ok: raw?.ok ?? false,
+      data: (raw?.data ?? []).map((row: any) => ({
+        ...row,
+        redeemedCount: row.redeemed_count != null ? Number(row.redeemed_count) : 0,
+      })) as Voucher[],
+      total: raw?.total ?? 0,
+      page: raw?.page ?? 0,
+      limit: raw?.limit ?? 0,
+    },
     error: null,
   };
 }
