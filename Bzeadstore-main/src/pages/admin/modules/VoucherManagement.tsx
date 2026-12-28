@@ -48,6 +48,7 @@ export default function VoucherManagement() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadVouchers = useCallback(async () => {
     setLoading(true);
@@ -123,18 +124,20 @@ export default function VoucherManagement() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this voucher? This cannot be undone.')) return;
+    setDeleteError(null);
     setSaving(true);
     try {
       const result = await adminDeleteVoucher(id);
       if (result.error) {
-        setError(result.error);
+        setDeleteError(result.error);
         return;
       }
-      setSuccessMsg(`Voucher deleted`);
+      const voucher = vouchers.find(v => v.id === id);
+      setSuccessMsg(`Voucher "${voucher?.code ?? id}" deleted`);
+      setDeleteConfirmId(null);
       await loadVouchers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      setDeleteError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setSaving(false);
     }
@@ -155,6 +158,8 @@ export default function VoucherManagement() {
   const totalPages = Math.ceil(total / limit);
 
   const filteredVouchers = useMemo(() => vouchers, [vouchers]);
+
+  const voucherToDelete = vouchers.find(v => v.id === deleteConfirmId);
 
   if (loading) {
     return (
@@ -376,7 +381,7 @@ export default function VoucherManagement() {
                       <Edit className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => setDeleteConfirmId(voucher.id)}
+                      onClick={() => { setDeleteError(null); setDeleteConfirmId(voucher.id); }}
                       className="p-1.5 rounded hover:bg-red-50 text-red-600"
                       title="Delete"
                       aria-label={`Delete ${voucher.code}`}
@@ -423,19 +428,26 @@ export default function VoucherManagement() {
           <div className="bg-white rounded-[12px] p-5 sm:p-6 max-w-sm w-full shadow-xl border border-gray-200">
             <h3 className="text-[17px] font-bold text-gray-900 mb-2">Delete Voucher</h3>
             <p className="text-[14px] text-gray-500 mb-6">
-              Are you sure you want to delete this voucher? This cannot be undone.
+              Are you sure you want to delete <strong>{voucherToDelete?.code ?? deleteConfirmId}</strong>? The voucher will be removed from the list and can no longer be used. Past orders and redemption history are kept.
             </p>
+            {deleteError && (
+              <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-red-700 text-sm mb-4 flex items-center justify-between">
+                <span>{deleteError}</span>
+                <button onClick={() => setDeleteError(null)} className="text-red-400 hover:text-red-600"><X className="w-4 h-4" /></button>
+              </div>
+            )}
             <div className="flex gap-3">
               <button
-                onClick={() => setDeleteConfirmId(null)}
-                className="flex-1 px-4 py-2.5 border border-gray-300 rounded-[10px] text-gray-700 text-[14px] font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+                onClick={() => { setDeleteConfirmId(null); setDeleteError(null); }}
+                disabled={saving}
+                className="flex-1 px-4 py-2.5 border border-gray-300 rounded-[10px] text-gray-700 text-[14px] font-semibold hover:bg-gray-100 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
               <button
-                onClick={() => { setDeleteConfirmId(null); void handleDelete(deleteConfirmId); }}
+                onClick={() => { if (deleteConfirmId) void handleDelete(deleteConfirmId); }}
+                disabled={saving || !deleteConfirmId}
                 className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-[10px] text-[14px] font-semibold hover:bg-red-700 transition-colors disabled:opacity-60"
-                disabled={saving}
               >
                 {saving ? 'Deleting…' : 'Delete'}
               </button>
