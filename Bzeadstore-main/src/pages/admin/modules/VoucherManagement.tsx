@@ -185,7 +185,7 @@ export default function VoucherManagement() {
             Manage discount codes. Hidden from customers when the voucher feature is disabled.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={openBulkDialog}
             disabled={bulkDialogOpen}
@@ -286,7 +286,7 @@ export default function VoucherManagement() {
       </div>
 
       {/* ── table ──────────────────────────────────────────── */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
