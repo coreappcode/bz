@@ -17,6 +17,7 @@ import {
   useNativeVoucherDeepLink,
 } from './mobile/nativeRuntime';
 import { openExternalUrl } from './mobile/externalLinks';
+import { VOUCHER_ENABLED, parseVoucherFromUrl } from './lib/voucher';
 import { BzeadHomePage } from './pages/BzeadHomePage';
 import { FloatingCartShortcut } from './components/layout/FloatingCartShortcut';
 
@@ -494,22 +495,21 @@ function App() {
   // and local storage (valid 7 days) and removes the parameter from the visible URL.
   // The cart/checkout pages read it from session storage first, then valid local storage.
   useEffect(() => {
+    if (!VOUCHER_ENABLED) return;
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const voucherCode = params.get('voucher');
-    if (voucherCode && voucherCode.trim()) {
-      const code = voucherCode.trim();
-      try {
-        sessionStorage.setItem('bz_voucher_code', code);
-        localStorage.setItem('bz_voucher_code', JSON.stringify({ code, ts: Date.now() }));
-      } catch {
-        /* sessionStorage/localStorage unavailable — ignore */
-      }
-      // Remove the parameter from the visible URL without reloading
-      params.delete('voucher');
-      const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
-      window.history.replaceState({}, '', newUrl);
+    const code = parseVoucherFromUrl(window.location.href);
+    if (!code) return;
+    try {
+      sessionStorage.setItem('bz_voucher_code', code);
+      localStorage.setItem('bz_voucher_code', JSON.stringify({ code, ts: Date.now() }));
+    } catch {
+      /* sessionStorage/localStorage unavailable — ignore */
     }
+    // Remove the parameter from the visible URL without reloading
+    const params = new URLSearchParams(window.location.search);
+    params.delete('voucher');
+    const newUrl = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+    window.history.replaceState({}, '', newUrl);
   }, []);
 
   if (!isOnline) {
