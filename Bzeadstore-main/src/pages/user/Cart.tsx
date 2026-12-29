@@ -622,7 +622,7 @@ const { user, currentAuthUser } = useAuth();
                 background: '#fff',
                 borderTop: '1px solid #e5e7eb',
                 boxShadow: '0 -2px 10px rgba(0,0,0,0.07)',
-                padding: '8px 16px 10px',
+                padding: '10px 16px calc(14px + env(safe-area-inset-bottom))',
               } : undefined}
             >
               {pricingLoading ? (
@@ -755,7 +755,7 @@ const { user, currentAuthUser } = useAuth();
 
                 <button
                   onClick={handleCheckout}
-                  className="w-full mt-4 py-3.5 bg-[#ffd814] border border-[#fcd200] rounded-[10px] text-[15px] font-bold text-[#0f1111] cursor-pointer hover:bg-[#f7ca00] active:bg-[#e8b800] transition-colors"
+                  className="w-full mt-4 py-4 min-h-[52px] md:py-3.5 md:min-h-0 bg-[#ffd814] border border-[#fcd200] rounded-[10px] text-[15px] font-bold text-[#0f1111] cursor-pointer hover:bg-[#f7ca00] active:bg-[#e8b800] transition-colors"
                 >
                   Proceed to Checkout →
                 </button>
