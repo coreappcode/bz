@@ -45,6 +45,7 @@ jobs:
           VITE_DOMAIN: ${{ secrets.VITE_DOMAIN }}
           VITE_PUBLIC_APP_URL: ${{ secrets.VITE_PUBLIC_APP_URL }}
           VITE_ENVIRONMENT: ${{ secrets.VITE_ENVIRONMENT }}
+          VITE_VOUCHER_ENABLED: ${{ vars.VITE_VOUCHER_ENABLED }}
           VITE_ADSENSE_CLIENT: ${{ secrets.VITE_ADSENSE_CLIENT }}
           VITE_ADSENSE_SLOT_HOME_FOOTER: ${{ secrets.VITE_ADSENSE_SLOT_HOME_FOOTER }}
 
