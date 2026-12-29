@@ -395,6 +395,7 @@ export default function VoucherManagement() {
                       className="p-1.5 rounded hover:bg-red-50 text-red-600"
                       title="Delete"
                       aria-label={`Delete ${voucher.code}`}
+                      data-no-global-confirm="true"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -450,6 +451,7 @@ export default function VoucherManagement() {
               <button
                 onClick={() => { setDeleteConfirmId(null); setDeleteError(null); }}
                 disabled={saving}
+                data-no-global-confirm="true"
                 className="flex-1 px-4 py-2.5 border border-gray-300 rounded-[10px] text-gray-700 text-[14px] font-semibold hover:bg-gray-100 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 Cancel
@@ -457,6 +459,7 @@ export default function VoucherManagement() {
               <button
                 onClick={() => { if (deleteConfirmId) void handleDelete(deleteConfirmId); }}
                 disabled={saving || !deleteConfirmId}
+                data-no-global-confirm="true"
                 className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-[10px] text-[14px] font-semibold hover:bg-red-700 transition-colors disabled:opacity-60"
               >
                 {saving ? 'Deleting…' : 'Delete'}
