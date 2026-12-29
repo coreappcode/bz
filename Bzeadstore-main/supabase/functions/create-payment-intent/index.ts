@@ -158,21 +158,8 @@ Deno.serve(async (req: Request) => {
         user_id: userId,
       };
 
-      const validateRes = await fetch(`${supabaseUrl}/rest/v1/rpc/voucher_validate`, {
-        method: 'POST',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          p_code: voucherCode.trim(),
-          p_cart: cart,
-          p_user_id: userId,
-        }),
-      });
-
-      const validateData = await validateRes.json() as {
+      let validateRes: Response;
+      let validateData: {
         valid?: boolean;
         discount_amount?: number;
         final_total?: number;
@@ -180,6 +167,36 @@ Deno.serve(async (req: Request) => {
         reason?: string;
         error?: string;
       };
+      try {
+        validateRes = await fetch(`${supabaseUrl}/rest/v1/rpc/voucher_validate`, {
+          method: 'POST',
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            p_code: voucherCode.trim(),
+            p_cart: cart,
+            p_user_id: userId,
+          }),
+        });
+
+        validateData = await validateRes.json() as {
+          valid?: boolean;
+          discount_amount?: number;
+          final_total?: number;
+          free_shipping?: boolean;
+          reason?: string;
+          error?: string;
+        };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Voucher validation failed';
+        return new Response(
+          JSON.stringify({ error: "voucher_rejected", reason, voucherApplied: false }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
 
       if (validateRes.ok && validateData.valid) {
         voucherApplied = true;
@@ -188,8 +205,12 @@ Deno.serve(async (req: Request) => {
         freeShipping = typeof validateData.free_shipping === 'boolean' ? validateData.free_shipping : false;
         console.log(`[create-payment-intent] Voucher applied: ${voucherCode}, discounted total: ${finalAmount}, discount: ${discountAmount}`);
       } else {
-        voucherReason = validateData?.reason || validateData?.error || 'Voucher not valid';
-        console.warn(`[create-payment-intent] Voucher rejected: ${voucherCode}, reason: ${voucherReason}`);
+        const reason = validateData?.reason || validateData?.error || 'Voucher not valid';
+        console.warn(`[create-payment-intent] Voucher rejected: ${voucherCode}, reason: ${reason}`);
+        return new Response(
+          JSON.stringify({ error: "voucher_rejected", reason, voucherApplied: false }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
       }
     }
 

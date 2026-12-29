@@ -203,6 +203,33 @@ describe('createPaymentIntent', () => {
     expect(body.voucherCode).toBeUndefined();
   });
 
+  it('throws a clear voucher-rejected message when the edge returns 409 (fail closed)', async () => {
+    // Force the production path so supabase.functions.invoke (not dev fetch) is used.
+    const originalDev = import.meta.env.DEV;
+    import.meta.env.DEV = false;
+    try {
+      mocks.refreshSession.mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null });
+      mocks.invoke.mockResolvedValue({
+        error: {
+          context: new Response(JSON.stringify({
+            error: 'voucher_rejected',
+            reason: 'Voucher expired',
+            voucherApplied: false,
+          }), { status: 409 }),
+        },
+      });
+
+      await expect(createPaymentIntent({
+        amount: 10000,
+        currency: 'INR',
+        voucherCode: 'EXPIRED',
+        cartItems: [{ productId: 'p1', quantity: 2 }],
+      })).rejects.toThrow('This voucher is no longer valid: Voucher expired. Remove it and try again.');
+    } finally {
+      import.meta.env.DEV = originalDev;
+    }
+  });
+
   it('sends the full order total (same as main) when no voucher fields are present', async () => {
     mocks.fetch.mockResolvedValue(new Response(JSON.stringify({
       clientSecret: 'mock-client-secret-value',

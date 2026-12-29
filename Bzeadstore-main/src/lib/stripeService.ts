@@ -53,34 +53,39 @@ interface PaymentIntentResult {
   voucherReason?: string;
 }
 
-const extractFunctionErrorMessage = async (error: any): Promise<string> => {
-  if (!error) return 'Failed to create payment intent';
+interface FunctionErrorInfo {
+  message: string;
+  reason?: string;
+}
+
+const extractFunctionErrorMessage = async (error: any): Promise<FunctionErrorInfo> => {
+  if (!error) return { message: 'Failed to create payment intent' };
 
   const context = error?.context;
   if (context instanceof Response) {
     try {
       const payload = await context.clone().json();
       if (typeof payload?.error === 'string' && payload.error.trim()) {
-        return payload.error;
+        return { message: payload.error, reason: typeof payload.reason === 'string' ? payload.reason : undefined };
       }
       if (typeof payload?.message === 'string' && payload.message.trim()) {
-        return payload.message;
+        return { message: payload.message };
       }
     } catch {
       try {
         const text = await context.clone().text();
-        if (text.trim()) return text;
+        if (text.trim()) return { message: text };
       } catch {
         /* ignore */
       }
     }
 
-    return `Payment function failed with HTTP ${context.status}`;
+    return { message: `Payment function failed with HTTP ${context.status}` };
   }
 
-  if (typeof context === 'string' && context.trim()) return context;
-  if (typeof error.message === 'string' && error.message.trim()) return error.message;
-  return 'Failed to create payment intent';
+  if (typeof context === 'string' && context.trim()) return { message: context };
+  if (typeof error.message === 'string' && error.message.trim()) return { message: error.message };
+  return { message: 'Failed to create payment intent' };
 };
 
 /**
@@ -132,8 +137,12 @@ export async function createPaymentIntent(
       });
 
       if (error) {
-        const detailedMessage = await extractFunctionErrorMessage(error);
-        throw new Error(detailedMessage || 'Failed to create payment intent');
+        const { message, reason } = await extractFunctionErrorMessage(error);
+        const detailedMessage =
+          message === 'voucher_rejected' && reason
+            ? `This voucher is no longer valid: ${reason}. Remove it and try again.`
+            : message || 'Failed to create payment intent';
+        throw new Error(detailedMessage);
       }
 
       if (!data?.clientSecret || !data?.paymentIntentId) {
@@ -153,8 +162,12 @@ export async function createPaymentIntent(
     });
 
     if (error) {
-      const detailedMessage = await extractFunctionErrorMessage(error);
-      throw new Error(detailedMessage || 'Failed to create payment intent');
+      const { message, reason } = await extractFunctionErrorMessage(error);
+      const detailedMessage =
+        message === 'voucher_rejected' && reason
+          ? `This voucher is no longer valid: ${reason}. Remove it and try again.`
+          : message || 'Failed to create payment intent';
+      throw new Error(detailedMessage);
     }
 
     if (!data?.clientSecret || !data?.paymentIntentId) {
