@@ -1,0 +1,45 @@
+VOUCHER FEATURE PHASE 0 - BASELINE
+==================================
+Repo: coreappcode/bz (Bzeadstore-main workspace)
+Branch: feature/voucher (created from main @ 68c29ab)
+Date: Tue Dec 22 2026
+Node: v22.17.1  npm: 10.7.0
+
+NOTE: The repo has pre-existing uncommitted working-tree changes in
+documentations/*.md and package-lock.json (line-ending/normalisation). These
+are NOT part of this feature and will NOT be committed.
+
+--- EXISTING TESTS (npm test = vitest run) ---
+Result: FAILED (3 pre-existing failures, NOT caused by this feature)
+Test files: 7 (6 passed, 1 failed)
+Tests: 80 total -> 77 passed, 3 failed
+Failures (all in src/__tests__/checkoutPricingService.simulation.test.ts):
+  1. India buyer with seller and buyer pincode uses Shiprocket live rate path
+     (expects pricing.codEligible === true, received false)
+  2. two products from same seller get ONE combined Shiprocket rate call
+     (expects pricing.codEligible === true, received false)
+  3. India to Malta shipment: 550 INR x 6, 250gm item, uses POD table...
+     (expects intlShippingOptions.standard.etd === '13-15 DAYS', received undefined)
+These are pre-existing and must remain untouched (rule 3).
+
+--- LINT (npm run lint = eslint .) ---
+Result: FAILED (pre-existing errors, NOT caused by this feature)
+Problems: 73 total -> 45 errors, 28 warnings
+All 45 errors are pre-existing in files I will not modify (ImageUpload.tsx,
+MobileNav.tsx, Search.tsx, ProductImageLightbox.tsx, admin modules, seller
+pages, edge functions with @ts-nocheck, etc.). My new code must not add new
+lint errors.
+
+--- BUILD (npm run build = tsc -b && vite build && build:share-pages) ---
+tsc -b: PASS
+vite build: PASS (built in ~53s)
+build:share-pages (node scripts/generate-share-pages.mjs): FAIL
+  Reason: fetch to example.supabase.co -> getaddrinfo ENOTFOUND (no network
+  in this environment). Pre-existing environmental failure, NOT code-related.
+  The production build artefacts (dist/) are generated correctly.
+
+--- CONCLUSION ---
+Baseline is "red" due to pre-existing test failures, pre-existing lint errors,
+and a network-dependent build step. This feature must not change any of these
+baseline results (existing test count 77 pass / 3 fail must stay identical;
+existing lint errors must not increase; tsc + vite build must still pass).

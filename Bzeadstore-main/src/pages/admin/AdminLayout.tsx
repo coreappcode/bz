@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { Home, ShoppingCart, Package, DollarSign, Inbox } from 'lucide-react';
+import { Home, ShoppingCart, Package, DollarSign, Inbox, Tag } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import AdminHeader from './components/AdminHeader';
 import AdminSidebar from './components/AdminSidebar';
 import { PageSkeleton } from '../../components/common/Skeleton';
+import { VOUCHER_ENABLED } from '../../lib/voucher';
 
 export const AdminLayout: React.FC = () => {
   const { currentAuthUser, user, loading } = useAuth();
@@ -51,6 +52,9 @@ export const AdminLayout: React.FC = () => {
     { icon: <ShoppingCart size={18} />, label: 'Orders', path: '/admin/orders' },
     { icon: <Package size={18} />, label: 'Products', path: '/admin/products' },
     { icon: <DollarSign size={18} />, label: 'Accounts', path: '/admin/accounts' },
+    ...(VOUCHER_ENABLED
+      ? [{ icon: <Tag size={18} />, label: 'Vouchers', path: '/admin/vouchers' }]
+      : []),
     { icon: <Inbox size={18} />, label: 'Inbox', path: '/admin/inbox', placeholder: true },
   ];
 

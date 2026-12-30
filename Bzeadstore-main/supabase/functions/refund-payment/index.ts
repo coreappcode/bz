@@ -314,6 +314,17 @@ Deno.serve(async (req: Request) => {
       }, 207, cors);
     }
 
+    // Release voucher redemption for fully refunded order
+    try {
+      await fetch(`${supabaseUrl()}/rest/v1/rpc/voucher_release`, {
+        method: 'POST',
+        headers: { ...supabaseHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_order_id: ctx.order_id }),
+      });
+    } catch {
+      // Non-fatal: voucher release failure must not break refund flow
+    }
+
     return json({
       ok: true,
       stripe_refund_id: refund.id,

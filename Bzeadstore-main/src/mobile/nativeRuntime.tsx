@@ -3,6 +3,7 @@ import { Dialog } from '@capacitor/dialog';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isNativeAndroid, isNativeIOS } from './nativePlatform';
+import { VOUCHER_ENABLED, parseVoucherFromUrl } from '../lib/voucher';
 
 const LAST_PATH_KEY = 'bzead_native_last_path';
 // Ephemeral flow pages — restoring without prior context causes confusion
@@ -259,6 +260,66 @@ export function useNativePullToRefresh({ onRefresh }: NativePullToRefreshOptions
     pullDistance,
     isRefreshing,
   };
+};
+
+/**
+ * Voucher deep-link support for the native Capacitor app.
+ *
+ * When the app is opened via a link such as
+ * https://bzead.com/cart?voucher=TEST10 the code is stored in sessionStorage
+ * (key "bz_voucher_code", same key the web entrypoint reads) and the in-app
+ * router navigates to /cart so Cart.tsx can apply it.
+ *
+ * Handles both:
+ *  - warm: appUrlOpen fired while the app is running
+ *  - cold: getLaunchUrl() when the app was launched by the link
+ */
+export function useNativeVoucherDeepLink() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!VOUCHER_ENABLED) return;
+
+    const processUrl = (url: string | undefined) => {
+      if (!url) return;
+      const code = parseVoucherFromUrl(url);
+      if (!code) return;
+      try {
+        sessionStorage.setItem('bz_voucher_code', code);
+      } catch {
+        /* sessionStorage unavailable — ignore */
+      }
+      navigate('/cart', { replace: true });
+    };
+
+    // Cold start: app launched by the link.
+    void (async () => {
+      try {
+        const result = await CapacitorApp.getLaunchUrl();
+        processUrl(result?.url);
+      } catch {
+        /* getLaunchUrl unavailable — ignore */
+      }
+    })();
+
+    // Warm: link tapped while the app is already running.
+    let remove: (() => void) | null = null;
+    const setup = async () => {
+      try {
+        const listener = await CapacitorApp.addListener('appUrlOpen', (event) => {
+          processUrl(event.url);
+        });
+        remove = () => void listener.remove();
+      } catch {
+        /* Capacitor App plugin unavailable (web build fallback) */
+      }
+    };
+    void setup();
+
+    return () => {
+      if (remove) remove();
+    };
+  }, [navigate]);
 }
 
 interface NativePullToRefreshIndicatorProps {

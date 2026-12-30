@@ -62,6 +62,9 @@ interface CheckoutResultState {
   totalAmount: number;
   currency: string;
   failureReason?: string;
+  voucherCode?: string;
+  voucherDiscountAmount?: number | null;
+  voucherFreeShipping?: boolean;
 }
 
 interface ConfirmationLocationState {
@@ -335,6 +338,18 @@ const OrderConfirmationPage: React.FC = () => {
                 ))}
               </div>
               <div className="border-t border-[#e5e7eb] mt-2 pt-2 flex justify-between items-center">
+                {checkoutResult.voucherCode && checkoutResult.voucherDiscountAmount && checkoutResult.voucherDiscountAmount > 0 && (
+                  <div className="flex justify-between text-[11px] text-[#067d62] font-semibold mb-1">
+                    <span>Discount ({checkoutResult.voucherCode})</span>
+                    <span>-{fmtCurrency(checkoutResult.voucherDiscountAmount, checkoutResult.currency)}</span>
+                  </div>
+                )}
+                {checkoutResult.voucherFreeShipping && (
+                  <div className="flex justify-between text-[11px] text-[#067d62] font-semibold mb-1">
+                    <span>Free Shipping</span>
+                    <span>-{fmtCurrency(0, checkoutResult.currency)}</span>
+                  </div>
+                )}
                 <span className="text-[12px] font-semibold text-gray-700">Total</span>
                 <span className="text-[14px] font-bold text-[#0f1111]">{fmtCurrency(checkoutResult.totalAmount, checkoutResult.currency)}</span>
               </div>

@@ -15,6 +15,7 @@ import { supabase } from '../../lib/supabase';
 import { formatCurrency, isExchangeRateUnavailable } from '../../utils/currency';
 import { fetchMultiSellerTat, checkDeliveryServiceability } from '../../lib/tatService';
 import { Footer } from '../../components/layout/Footer';
+import { VOUCHER_ENABLED } from '../../lib/voucher/flag';
 
 interface ShippingData {
   street: string;
@@ -43,7 +44,7 @@ const getProductMetaLabel = (product: { category?: string; category_name?: strin
 const OrderSummaryPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { items } = useCart();
+  const { items, appliedVoucher } = useCart();
   const { user, currentAuthUser } = useAuth();
   const { rates } = useCurrency();
 
@@ -326,6 +327,15 @@ const OrderSummaryPage: React.FC = () => {
 
   const calculateTotal = () => displayTotal;
 
+  const voucherOrderTotal = () => {
+    if (!appliedVoucher) return calculateTotal();
+    let total = Math.max(calculateTotal() - appliedVoucher.discountAmount, 0);
+    if (appliedVoucher.freeShipping) {
+      total = Math.max(total - displayShipping, 0);
+    }
+    return total;
+  };
+
   const handleProceedToPayment = async () => {
     setProceedError(null);
     const userId = user?.id || currentAuthUser?.userId;
@@ -454,6 +464,7 @@ const OrderSummaryPage: React.FC = () => {
         notes: shippingData.notes,
         codEligible: finalCodEligible,
         codIneligibleItems: pricing?.codIneligibleItems || [],
+        voucherCode: appliedVoucher ? appliedVoucher.code : undefined,
       },
     });
   };
@@ -849,9 +860,23 @@ const OrderSummaryPage: React.FC = () => {
 
               {!minimumOrderNotMet && (
                 <div className="border-t-2 border-[#ddd] pt-3 mt-3 mb-4">
+                  {appliedVoucher && VOUCHER_ENABLED && (
+                    <>
+                      <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                        <span>Discount ({appliedVoucher.code})</span>
+                        <span>-{formatCurrency(appliedVoucher.discountAmount, appliedVoucher.currency)}</span>
+                      </div>
+                      {appliedVoucher.freeShipping && (
+                        <div className="flex justify-between text-[14px] text-[#067d62] font-semibold mb-1">
+                          <span>Free Shipping</span>
+                          <span>-{formatCurrency(0, pricing?.currency || 'INR')}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
                   <div className="flex justify-between text-[18px] font-bold text-[#b12704]">
                     <span>Order Total</span>
-                    <span>{formatCurrency(calculateTotal(), pricing?.currency || 'INR')}</span>
+                    <span>{formatCurrency(appliedVoucher ? voucherOrderTotal() : calculateTotal(), pricing?.currency || 'INR')}</span>
                   </div>
                 </div>
               )}

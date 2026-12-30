@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import type { Product } from '../types';
 import { supabase } from '../lib/supabase';
 import { fetchMultiSellerTat } from '../lib/tatService';
+import { safeValidate, VOUCHER_ENABLED } from '../lib/voucher';
 
 interface CartItem {
   cartItemId: string;
@@ -31,6 +32,12 @@ interface CartContextType {
   syncCartWithBackend: (userId: string) => Promise<void>;
   isLoading: boolean;
   loadError: string | null;
+  // Voucher state (only active when VOUCHER_ENABLED is true)
+  appliedVoucher: { code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; currency: string; reason?: string } | null;
+  voucherLoading: boolean;
+  voucherError: string | null;
+  applyVoucher: (code: string, cartInput: { currency: string; shippingFee: number; items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>; userId?: string; isFirstOrder?: boolean }) => Promise<boolean>;
+  removeVoucher: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -53,6 +60,30 @@ const shouldRetryCreateOrderWithoutCountry = (message: string): boolean => {
     && normalized.includes('p_country')
     && (normalized.includes('function') || normalized.includes('parameter') || normalized.includes('signature'));
 };
+
+export interface VoucherApplyOutcome {
+  apply: boolean;
+  voucherError: string | null;
+}
+
+export function evaluateVoucherResult(input: {
+  itemsLength: number;
+  valid: boolean;
+  discountAmount: number;
+  freeShipping: boolean;
+  error: string | null;
+}): VoucherApplyOutcome {
+  if (input.itemsLength === 0) {
+    return { apply: false, voucherError: 'EMPTY_CART' };
+  }
+  if (!input.valid) {
+    return { apply: false, voucherError: input.error ?? 'Could not apply voucher' };
+  }
+  if (input.discountAmount <= 0 && !input.freeShipping) {
+    return { apply: false, voucherError: 'NOT_ELIGIBLE' };
+  }
+  return { apply: true, voucherError: null };
+}
 
 const callCreateOrderSecure = async (params: Record<string, unknown>) => {
   const payload: Record<string, unknown> = { ...params };
@@ -83,6 +114,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCreatingOrder, setIsCreatingOrder] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<{ code: string; discountAmount: number; freeShipping: boolean; finalTotal: number; currency: string; reason?: string } | null>(null);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
 
   // Tombstones: cartItemIds the user has just locally removed. While present,
   // syncCartWithBackend MUST NOT re-introduce these rows from the DB — the
@@ -451,7 +485,67 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       /* silent */
     }
     setItems([]);
+    setAppliedVoucher(null);
+    setVoucherError(null);
   };
+
+  const applyVoucher = useCallback(async (code: string, cartInput: {
+    currency: string;
+    shippingFee: number;
+    items: Array<{ productId: string; unitPrice: number; quantity: number; categoryId?: string; categoryIds?: string[] }>;
+    userId?: string;
+    isFirstOrder?: boolean;
+  }): Promise<boolean> => {
+    if (!VOUCHER_ENABLED) return false;
+    if (cartInput.items.length === 0) {
+      setVoucherError('EMPTY_CART');
+      return false;
+    }
+    setVoucherLoading(true);
+    setVoucherError(null);
+    setAppliedVoucher(null);
+    let ok = false;
+    try {
+      const { userId } = cartInput;
+      const cartWithUser = { ...cartInput, userId: userId || null };
+      const result = await safeValidate(code, cartWithUser as any, userId || null);
+      if (result.ok && result.data?.valid) {
+        const outcome = evaluateVoucherResult({
+          itemsLength: cartInput.items.length,
+          valid: true,
+          discountAmount: result.data.discountAmount,
+          freeShipping: result.data.freeShipping,
+          error: null,
+        });
+        if (!outcome.apply) {
+          setVoucherError(outcome.voucherError);
+          return false;
+        }
+        setAppliedVoucher({
+          code: code.toUpperCase(),
+          discountAmount: result.data.discountAmount,
+          freeShipping: result.data.freeShipping,
+          finalTotal: result.data.finalTotal,
+          currency: cartInput.currency,
+        });
+        ok = true;
+      } else {
+        const reason = result.data?.reason ?? result.error ?? 'Could not apply voucher';
+        setVoucherError(reason);
+      }
+    } catch (err) {
+      setVoucherError('Could not apply voucher');
+      console.warn('[voucher] applyVoucher failed:', err instanceof Error ? err.message : err);
+    } finally {
+      setVoucherLoading(false);
+    }
+    return ok;
+  }, []);
+
+  const removeVoucher = useCallback(() => {
+    setAppliedVoucher(null);
+    setVoucherError(null);
+  }, []);
 
   const createOrderFromCart = async (
     userId: string,
@@ -528,7 +622,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const totalPrice = items.reduce((sum, item) => sum + (item.variantPrice ?? item.product.price) * item.quantity, 0);
 
   return (
-    <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, totalPrice, createOrderFromCart, isCreatingOrder, syncCartWithBackend, isLoading, loadError }}>
+    <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, totalPrice, createOrderFromCart, isCreatingOrder, syncCartWithBackend, isLoading, loadError, appliedVoucher, voucherLoading, voucherError, applyVoucher, removeVoucher }}>
       {children}
     </CartContext.Provider>
   );

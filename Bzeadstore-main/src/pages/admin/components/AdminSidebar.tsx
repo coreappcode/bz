@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Home,
@@ -18,7 +18,10 @@ import {
   FolderTree,
   Truck,
   Building2,
+  Tag,
 } from 'lucide-react';
+
+import { VOUCHER_ENABLED } from '../../../lib/voucher';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -123,12 +126,55 @@ const menuItems: MenuItem[] = [
     icon: <FolderTree size={20} />,
     path: '/admin/categories',
   },
+  ...(VOUCHER_ENABLED
+    ? [
+        {
+          label: 'Vouchers',
+          icon: <Tag size={20} />,
+          path: '/admin/vouchers',
+          children: [
+            { label: 'All Vouchers', icon: <Tag size={16} />, path: '/admin/vouchers' },
+            { label: 'Create Voucher', icon: <Tag size={16} />, path: '/admin/vouchers/new' },
+            { label: 'Campaigns', icon: <Tag size={16} />, path: '/admin/vouchers/campaigns' },
+          ],
+        },
+      ]
+    : []),
 ];
 
 export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const submenuRef = useRef<HTMLUListElement>(null);
+  // Tracks the last route the parent menu was synced to, so collapsing the
+  // menu (expandedMenu -> null) does not re-trigger the route sync and re-open it.
+  const syncedPathRef = useRef<string | null>(null);
+  // Tracks which parent the user opened (as opposed to route-sync), so the
+  // submenu is scrolled into view only right after a user open, once.
+  const userOpenedRef = useRef<string | null>(null);
+
+  // Expand the parent whose child matches the current path on first render and
+  // route changes only. Never re-runs because expandedMenu became null, so a
+  // user-collapsed menu stays closed.
+  useEffect(() => {
+    if (syncedPathRef.current === location.pathname) return;
+    const parent = menuItems.find((item) =>
+      item.children?.some((child) => location.pathname === child.path)
+    );
+    if (parent) setExpandedMenu(parent.label);
+    syncedPathRef.current = location.pathname;
+  }, [location]);
+
+  // Scroll the submenu into view once, right after the user opens it — never
+  // on route-sync and not on every render.
+  useEffect(() => {
+    const label = expandedMenu;
+    if (label && userOpenedRef.current === label && submenuRef.current) {
+      submenuRef.current.scrollIntoView({ block: 'nearest' });
+      userOpenedRef.current = null;
+    }
+  }, [expandedMenu]);
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -138,7 +184,12 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   };
 
   const toggleSubmenu = (label: string) => {
-    setExpandedMenu(expandedMenu === label ? null : label);
+    if (expandedMenu === label) {
+      setExpandedMenu(null);
+    } else {
+      userOpenedRef.current = label;
+      setExpandedMenu(label);
+    }
   };
 
   return (
@@ -200,7 +251,10 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
                 {/* Submenu */}
                 {item.children && expandedMenu === item.label && (
-                  <ul className="mt-1 ml-4 space-y-1 border-l-2 border-white/10 pl-2">
+                  <ul
+                    ref={submenuRef}
+                    className="mt-1 ml-4 space-y-1 border-l-2 border-white/10 pl-2"
+                  >
                     {item.children.map((child) => (
                       <li key={child.path}>
                         <button

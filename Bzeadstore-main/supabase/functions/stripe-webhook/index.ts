@@ -717,6 +717,16 @@ Deno.serve(async (req) => {
         if (order && !['completed', 'succeeded'].includes(order.payment_status)) {
           await markPaymentFailed(order.id);
           console.warn(`[stripe-webhook] Payment failed for order ${order.id}`);
+          // Release voucher redemption for failed payment
+          try {
+            await fetch(`${supabaseUrl()}/rest/v1/rpc/voucher_release`, {
+              method: 'POST',
+              headers: { ...supabaseHeaders(), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ p_order_id: order.id }),
+            });
+          } catch {
+            // Non-fatal: voucher release failure must not break webhook processing
+          }
         }
 
         await logWebhookEvent({
