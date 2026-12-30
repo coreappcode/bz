@@ -147,40 +147,46 @@ export default function VoucherCampaigns() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {campaigns.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-gray-400">
-                        No campaigns found.
-                      </td>
-                    </tr>
-                  )}
+                    {campaigns.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-gray-400">
+                          No campaigns yet. Set a Campaign name when creating or bulk generating vouchers.
+                        </td>
+                      </tr>
+                    )}
                   {campaigns.map(c => (
                     <tr key={c.campaign} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 font-mono text-sm">{c.campaign}</td>
+                      <td className="px-4 py-3 font-mono text-sm">{c.campaign ?? 'No campaign'}</td>
                       <td className="px-4 py-3 text-sm text-right">{c.total_codes}</td>
                       <td className="px-4 py-3 text-sm text-right">{c.active_codes}</td>
                       <td className="px-4 py-3 text-sm text-right">{formatMoney(c.total_discount_amount)}</td>
                       <td className="px-4 py-3 text-sm text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => downloadCsv(c.campaign, 'codes')}
-                            disabled={downloading.has(`${c.campaign}:codes`)}
-                            className="p-1.5 rounded hover:bg-blue-50 text-blue-600 disabled:opacity-50"
-                            title="Download codes CSV"
-                            aria-label={`Download codes CSV for ${c.campaign}`}
-                          >
-                            <Download className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => downloadCsv(c.campaign, 'redemptions')}
-                            disabled={downloading.has(`${c.campaign}:redemptions`)}
-                            className="p-1.5 rounded hover:bg-blue-50 text-blue-600 disabled:opacity-50"
-                            title="Download redemptions CSV"
-                            aria-label={`Download redemptions CSV for ${c.campaign}`}
-                          >
-                            <FileText className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {c.campaign ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => downloadCsv(c.campaign, 'codes')}
+                              disabled={downloading.has(`${c.campaign}:codes`)}
+                              className="p-1.5 rounded hover:bg-blue-50 text-blue-600 disabled:opacity-50 flex flex-col items-center gap-0.5"
+                              title="Download codes"
+                              aria-label={`Download codes CSV for ${c.campaign}`}
+                            >
+                              <Download className="w-3 h-3" />
+                              <span className="text-[10px]">Download codes</span>
+                            </button>
+                            <button
+                              onClick={() => downloadCsv(c.campaign, 'redemptions')}
+                              disabled={downloading.has(`${c.campaign}:redemptions`)}
+                              className="p-1.5 rounded hover:bg-blue-50 text-blue-600 disabled:opacity-50 flex flex-col items-center gap-0.5"
+                              title="Download redemptions"
+                              aria-label={`Download redemptions CSV for ${c.campaign}`}
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span className="text-[10px]">Download redemptions</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

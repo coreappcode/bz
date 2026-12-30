@@ -87,7 +87,7 @@ describe('VoucherCampaigns table', () => {
 
     renderCampaigns();
 
-    await waitFor(() => expect(screen.getByText('No campaigns found.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No campaigns yet. Set a Campaign name when creating or bulk generating vouchers.')).toBeInTheDocument());
   });
 
   it('downloads codes CSV with campaign-specific filename', async () => {
@@ -111,7 +111,7 @@ describe('VoucherCampaigns table', () => {
 
     await waitFor(() => expect(screen.getByText('BLACK_FRIDAY')).toBeInTheDocument());
 
-    const downloadButtons = screen.getAllByTitle('Download codes CSV');
+    const downloadButtons = screen.getAllByTitle('Download codes');
     expect(downloadButtons).toHaveLength(1);
     fireEvent.click(downloadButtons[0]);
 
