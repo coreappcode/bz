@@ -12,6 +12,23 @@ import {
 } from '../../../lib/voucher';
 import { toStripeAmount, fromStripeAmount } from '../../../lib/stripeService';
 
+/** Convert an ISO timestamp (with timezone) from the server to the local
+ *  "YYYY-MM-DDTHH:mm" string needed by <input type="datetime-local">. */
+export function isoToLocalDateTime(iso: string | undefined): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Convert a local "YYYY-MM-DDTHH:mm" string from <input type="datetime-local">
+ *  to a full ISO string. Returns undefined when empty. */
+export function localToIso(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  return new Date(value).toISOString();
+}
+
 export default function VoucherForm() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -93,8 +110,8 @@ export default function VoucherForm() {
         minOrderAmount: data.minOrderAmount != null
           ? (String(fromStripeAmount(data.minOrderAmount as number, currency)) as unknown as number)
           : ('' as unknown as number),
-        startsAt: data.startsAt as string | undefined,
-        expiresAt: data.expiresAt as string | undefined,
+        startsAt: isoToLocalDateTime(data.startsAt as string | undefined),
+        expiresAt: isoToLocalDateTime(data.expiresAt as string | undefined),
         status: data.status as 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'EXPIRED',
         usageLimitTotal: data.usageLimitTotal as number | undefined
           ? ((String(data.usageLimitTotal as number)) as unknown as number)
@@ -219,6 +236,8 @@ export default function VoucherForm() {
           ...form,
           createdBy: form.createdBy || '',
         } as VoucherCreate;
+        payload.startsAt = localToIso(form.startsAt);
+        payload.expiresAt = localToIso(form.expiresAt);
         // Convert display rupees to server paise/smallest unit.
         // PERCENTAGE value is already a percentage — do not convert it.
         if (form.type !== 'PERCENTAGE') {
@@ -243,6 +262,8 @@ export default function VoucherForm() {
         setTimeout(() => navigate(`/admin/vouchers/${id}`), 1500);
       } else if (mode === 'edit' && id) {
         const payload: VoucherUpdate = { ...form } as VoucherUpdate;
+        payload.startsAt = localToIso(form.startsAt);
+        payload.expiresAt = localToIso(form.expiresAt);
         if (form.type !== 'PERCENTAGE') {
           payload.value = valueNum != null ? toStripeAmount(valueNum, currency) : undefined;
         } else {

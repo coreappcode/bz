@@ -20,10 +20,11 @@ vi.mock('react-router-dom', async (importOriginal) => {
   };
 });
 
-import { adminCreateVoucher, adminGetVoucherDetails } from '../../lib/voucher';
-import VoucherForm from '../../pages/admin/modules/VoucherForm';
+import { adminCreateVoucher, adminUpdateVoucher, adminGetVoucherDetails } from '../../lib/voucher';
+import VoucherForm, { isoToLocalDateTime, localToIso } from '../../pages/admin/modules/VoucherForm';
 
 const mockAdminCreateVoucher = vi.mocked(adminCreateVoucher);
+const mockAdminUpdateVoucher = vi.mocked(adminUpdateVoucher);
 const mockAdminGetVoucherDetails = vi.mocked(adminGetVoucherDetails);
 
 const baseDetails = {
@@ -76,6 +77,7 @@ describe('VoucherForm currency conversion', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockAdminCreateVoucher.mockReset();
+    mockAdminUpdateVoucher.mockReset();
     mockAdminGetVoucherDetails.mockReset();
     navigateMock.mockReset();
   });
@@ -203,6 +205,88 @@ describe('VoucherForm currency conversion', () => {
     await waitFor(() => expect(screen.getByText(/code is required/i)).toBeInTheDocument());
     expect(navigateMock).not.toHaveBeenCalled();
     expect(mockAdminCreateVoucher).toHaveBeenCalled();
+  });
+});
+
+describe('VoucherForm datetime conversion', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockAdminCreateVoucher.mockReset();
+    mockAdminUpdateVoucher.mockReset();
+    mockAdminGetVoucherDetails.mockReset();
+    navigateMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('isoToLocalDateTime converts ISO with timezone to local datetime-local', () => {
+    const iso = '2026-12-31T05:00:00+00:00';
+    const local = isoToLocalDateTime(iso);
+    expect(local).toBeDefined();
+    // Round trip preserves the instant in any timezone.
+    const converted = localToIso(local!);
+    expect(converted).toBeDefined();
+    expect(new Date(converted!).getTime()).toBe(new Date(iso).getTime());
+  });
+
+  it('isoToLocalDateTime returns undefined for empty or invalid input', () => {
+    expect(isoToLocalDateTime(undefined)).toBeUndefined();
+    expect(isoToLocalDateTime('')).toBeUndefined();
+    expect(isoToLocalDateTime('not-a-date')).toBeUndefined();
+  });
+
+  it('localToIso converts local datetime-local to the same instant', () => {
+    const input = '2026-12-31T05:00';
+    const iso = localToIso(input);
+    expect(iso).toBeDefined();
+    expect(new Date(iso!).getTime()).toBe(new Date(input).getTime());
+  });
+
+  it('localToIso returns undefined for empty input', () => {
+    expect(localToIso(undefined)).toBeUndefined();
+    expect(localToIso('')).toBeUndefined();
+  });
+
+  it('round trip preserves the instant', () => {
+    const iso = '2026-12-31T05:00:00+00:00';
+    const local = isoToLocalDateTime(iso);
+    expect(local).toBeDefined();
+    const back = localToIso(local);
+    expect(new Date(back!).getTime()).toBe(new Date(iso).getTime());
+  });
+
+  it('edit-and-save without touching dates keeps the expiry', async () => {
+    mockAdminGetVoucherDetails.mockResolvedValue({
+      ok: true,
+      data: {
+        ...baseDetails,
+        type: 'PERCENTAGE',
+        value: 20,
+        startsAt: '2026-12-31T05:00:00+00:00',
+        expiresAt: '2027-01-31T05:00:00+00:00',
+      },
+      error: undefined,
+    });
+    mockAdminUpdateVoucher.mockResolvedValue({ ok: true, data: { ok: true, id: 'v1' }, error: undefined });
+
+    renderEdit();
+
+    await waitFor(() => expect(screen.getByText('Edit Voucher')).toBeInTheDocument());
+
+    // Change only the name.
+    const nameInput = screen.getByPlaceholderText('e.g. Summer Sale 20%');
+    fireEvent.change(nameInput, { target: { value: 'Renamed Voucher' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Voucher/ }));
+
+    await waitFor(() => expect(mockAdminUpdateVoucher).toHaveBeenCalled());
+
+    const payload = mockAdminUpdateVoucher.mock.calls[0][1];
+    expect(payload.startsAt).toBe('2026-12-31T05:00:00.000Z');
+    expect(payload.expiresAt).toBe('2027-01-31T05:00:00.000Z');
+    expect(payload.name).toBe('Renamed Voucher');
   });
 });
 
