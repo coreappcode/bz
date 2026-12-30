@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useMemo, useState,
+  useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -46,6 +46,7 @@ export default function VoucherManagement() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
@@ -74,9 +75,20 @@ export default function VoucherManagement() {
     loadVouchers();
   }, [loadVouchers]);
 
+  useEffect(() => {
+    return () => { if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current); };
+  }, []);
+
   const handleFilterChange = (key: string, value: string) => {
     setPage(1);
     setFilters(prev => ({ ...prev, [key]: value, page: 1 }));
+  };
+
+  const handleSearchChange = (value: string) => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    searchTimeoutRef.current = setTimeout(() => {
+      handleFilterChange('search', value);
+    }, 300);
   };
 
   const handleSort = (sort: string) => {
@@ -163,15 +175,6 @@ export default function VoucherManagement() {
 
   const voucherToDelete = vouchers.find(v => v.id === deleteConfirmId);
 
-  if (loading) {
-    return (
-      <div className="space-y-4 sm:space-y-6" role="status" aria-live="polite">
-        <span className="sr-only">Loading vouchers…</span>
-        <TableSkeleton rows={6} columns={8} />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* ── header ─────────────────────────────────────────── */}
@@ -227,7 +230,7 @@ export default function VoucherManagement() {
               type="text"
               placeholder="Search code or name…"
               value={filters.search ?? ''}
-              onChange={e => handleFilterChange('search', e.target.value)}
+              onChange={e => handleSearchChange(e.target.value)}
               className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
             />
           </div>
@@ -281,6 +284,7 @@ export default function VoucherManagement() {
               onChange={e => handleFilterChange('campaign', e.target.value)}
               className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
             />
+            <p className="text-[10px] text-gray-400 mt-1">Shows only vouchers with this exact campaign label</p>
           </div>
         </div>
       </div>
@@ -314,14 +318,20 @@ export default function VoucherManagement() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {filteredVouchers.length === 0 && (
+            {loading ? (
+              <tr>
+                <td colSpan={9}>
+                  <TableSkeleton rows={6} columns={8} className="mt-4" />
+                </td>
+              </tr>
+            ) : filteredVouchers.length === 0 ? (
               <tr>
                 <td colSpan={9} className="px-4 py-10 text-center text-gray-400">
                   No vouchers found.
                 </td>
               </tr>
-            )}
-            {filteredVouchers.map(voucher => (
+            ) : (
+              filteredVouchers.map(voucher => (
               <tr key={voucher.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 font-mono text-sm">
                   <a
@@ -402,7 +412,8 @@ export default function VoucherManagement() {
                   </div>
                 </td>
               </tr>
-            ))}
+              ))
+            )}
           </tbody>
         </table>
       </div>
