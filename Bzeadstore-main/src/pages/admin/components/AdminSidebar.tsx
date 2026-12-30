@@ -147,18 +147,32 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const location = useLocation();
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const submenuRef = useRef<HTMLUListElement>(null);
+  // Tracks the last route the parent menu was synced to, so collapsing the
+  // menu (expandedMenu -> null) does not re-trigger the route sync and re-open it.
+  const syncedPathRef = useRef<string | null>(null);
+  // Tracks which parent the user opened (as opposed to route-sync), so the
+  // submenu is scrolled into view only right after a user open, once.
+  const userOpenedRef = useRef<string | null>(null);
 
+  // Expand the parent whose child matches the current path on first render and
+  // route changes only. Never re-runs because expandedMenu became null, so a
+  // user-collapsed menu stays closed.
   useEffect(() => {
-    if (expandedMenu !== null) return;
+    if (syncedPathRef.current === location.pathname) return;
     const parent = menuItems.find((item) =>
       item.children?.some((child) => location.pathname === child.path)
     );
     if (parent) setExpandedMenu(parent.label);
-  }, [location, expandedMenu]);
+    syncedPathRef.current = location.pathname;
+  }, [location]);
 
+  // Scroll the submenu into view once, right after the user opens it — never
+  // on route-sync and not on every render.
   useEffect(() => {
-    if (expandedMenu && submenuRef.current) {
-      submenuRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const label = expandedMenu;
+    if (label && userOpenedRef.current === label && submenuRef.current) {
+      submenuRef.current.scrollIntoView({ block: 'nearest' });
+      userOpenedRef.current = null;
     }
   }, [expandedMenu]);
 
@@ -170,7 +184,12 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   };
 
   const toggleSubmenu = (label: string) => {
-    setExpandedMenu(expandedMenu === label ? null : label);
+    if (expandedMenu === label) {
+      setExpandedMenu(null);
+    } else {
+      userOpenedRef.current = label;
+      setExpandedMenu(label);
+    }
   };
 
   return (
