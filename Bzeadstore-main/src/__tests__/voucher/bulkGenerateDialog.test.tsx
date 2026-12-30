@@ -35,6 +35,10 @@ describe('BulkGenerateDialog currency conversion', () => {
   it('converts fixed-amount rupees to paise in the bulk generate call', async () => {
     renderDialog();
 
+    fireEvent.change(screen.getByPlaceholderText('e.g. BLACK_FRIDAY'), {
+      target: { value: 'Offer' },
+    });
+
     // Switch type to FIXED_AMOUNT (Type is the second combobox; Currency is first)
     const typeSelect = screen.getAllByRole('combobox')[1];
     fireEvent.change(typeSelect, { target: { value: 'FIXED_AMOUNT' } });
@@ -56,6 +60,10 @@ describe('BulkGenerateDialog currency conversion', () => {
 
   it('does not convert percentage value', async () => {
     renderDialog();
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. BLACK_FRIDAY'), {
+      target: { value: 'Offer' },
+    });
 
     // Default type is PERCENTAGE; value input placeholder is '1-100'
     const valueInput = screen.getByPlaceholderText('1-100');

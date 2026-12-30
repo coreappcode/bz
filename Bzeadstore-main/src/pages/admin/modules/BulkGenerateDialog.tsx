@@ -3,6 +3,7 @@ import { X, Save, RefreshCw } from 'lucide-react';
 import { toStripeAmount } from '../../../lib/stripeService';
 import { adminBulkGenerateVouchers } from '../../../lib/voucher';
 import { toRpcAdminPayload } from '../../../lib/voucher/repository';
+import { localToIso } from './VoucherForm';
 
 interface BulkGenerateDialogProps {
   open: boolean;
@@ -33,6 +34,7 @@ export default function BulkGenerateDialog({
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [result, setResult] = useState<{ created: number; duplicates: number; requested: number } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -44,17 +46,69 @@ export default function BulkGenerateDialog({
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setValidationError(null);
     setResult(null);
     try {
+      // ----- validation: block before anything is sent -----
+      const name = form.campaign.trim();
+      if (!name) {
+        setValidationError('Name is required');
+        setLoading(false);
+        return;
+      }
+      const valueNum = form.value ? parseFloat(form.value) : NaN;
+      if (Number.isNaN(valueNum)) {
+        setValidationError('Value is required');
+        setLoading(false);
+        return;
+      }
+      if (form.type === 'PERCENTAGE') {
+        if (valueNum < 1 || valueNum > 100) {
+          setValidationError('Value must be between 1 and 100 for a percentage voucher');
+          setLoading(false);
+          return;
+        }
+      } else if (valueNum <= 0) {
+        setValidationError('Value must be greater than 0');
+        setLoading(false);
+        return;
+      }
+      const countNum = parseInt(form.count.toString(), 10);
+      if (Number.isNaN(countNum) || countNum < 1 || countNum > 5000) {
+        setValidationError('Count must be between 1 and 5000');
+        setLoading(false);
+        return;
+      }
+      const prefix = form.prefix.trim();
+      if (prefix !== '') {
+        if (!/^[A-Z0-9-]+$/.test(prefix)) {
+          setValidationError('Prefix can only contain uppercase letters (A-Z), numbers (0-9) and hyphens (-)');
+          setLoading(false);
+          return;
+        }
+        if (prefix.length > 20) {
+          setValidationError('Prefix must be at most 20 characters');
+          setLoading(false);
+          return;
+        }
+      }
+      // startsAt / expiresAt come from datetime-local inputs; convert local time
+      // to an ISO instant, exactly like VoucherForm does.
+      const startsIso = localToIso(form.startsAt);
+      const expiresIso = localToIso(form.expiresAt);
+      if (startsIso && expiresIso && new Date(expiresIso) <= new Date(startsIso)) {
+        setValidationError('Expiry must be after the start date');
+        setLoading(false);
+        return;
+      }
+
       const currency = form.currency;
-      const valueNum = form.value ? parseFloat(form.value) : 0;
       const maxDiscountNum = form.maxDiscount ? parseFloat(form.maxDiscount) : undefined;
       const minOrderNum = form.minOrder ? parseFloat(form.minOrder) : undefined;
-      const count = parseInt(form.count.toString(), 10) || 1;
 
       const template: Record<string, unknown> = {
-        prefix: form.prefix?.trim() || undefined,
-        name: form.campaign?.trim() || undefined,
+        prefix: prefix || undefined,
+        name,
         type: form.type,
         currency,
         createdBy: '',
@@ -63,15 +117,15 @@ export default function BulkGenerateDialog({
         value: form.type === 'PERCENTAGE' ? valueNum : toStripeAmount(valueNum, currency),
         maxDiscountAmount: maxDiscountNum != null ? toStripeAmount(maxDiscountNum, currency) : undefined,
         minOrderAmount: minOrderNum != null ? toStripeAmount(minOrderNum, currency) : undefined,
-        startsAt: form.startsAt || undefined,
-        expiresAt: form.expiresAt || undefined,
+        startsAt: startsIso,
+        expiresAt: expiresIso,
         usageLimitTotal: form.usageLimitTotal ? parseInt(form.usageLimitTotal, 10) : undefined,
         usageLimitPerUser: form.usageLimitPerUser ? parseInt(form.usageLimitPerUser, 10) : undefined,
         status: form.status,
         visibility: form.visibility,
       };
 
-      const res = await adminBulkGenerateVouchers(toRpcAdminPayload(template), count);
+      const res = await adminBulkGenerateVouchers(toRpcAdminPayload(template), countNum);
       if (res.error) {
         setError(res.error);
         setLoading(false);
@@ -157,7 +211,7 @@ export default function BulkGenerateDialog({
                   onChange={e => handleChange('prefix', e.target.value.toUpperCase())}
                   placeholder="e.g. BLK"
                   className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
-                  maxLength={10}
+                  maxLength={20}
                 />
               </div>
               <div className="space-y-2">
@@ -313,6 +367,9 @@ export default function BulkGenerateDialog({
               >
                 Cancel
               </button>
+              {validationError && (
+                <span className="text-[10px] text-red-500 self-center whitespace-nowrap">{validationError}</span>
+              )}
               <button
                 type="submit"
                 disabled={isDisabled}
