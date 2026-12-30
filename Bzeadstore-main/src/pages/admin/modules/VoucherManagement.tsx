@@ -275,16 +275,18 @@ export default function VoucherManagement() {
               <option value="FREE_SHIPPING">Free Shipping</option>
             </select>
           </div>
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-medium text-gray-500 shrink-0">Campaign</label>
-            <input
-              type="text"
-              placeholder="Campaign…"
-              value={filters.campaign ?? ''}
-              onChange={e => handleFilterChange('campaign', e.target.value)}
-              className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
-            />
-            <p className="text-[10px] text-gray-400 mt-1">Shows only vouchers with this exact campaign label</p>
+          <div className="flex flex-col gap-1 w-full">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium text-gray-500 shrink-0">Campaign</label>
+              <input
+                type="text"
+                placeholder="Campaign…"
+                value={filters.campaign ?? ''}
+                onChange={e => handleFilterChange('campaign', e.target.value)}
+                className="flex-1 px-2 py-1.5 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+              />
+            </div>
+            <p className="text-[10px] text-gray-400">Shows only vouchers with this exact campaign label</p>
           </div>
         </div>
       </div>
