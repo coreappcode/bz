@@ -10,6 +10,16 @@ vi.mock('../../lib/voucher', () => ({
   isVoucherEnabled: () => true,
 }));
 
+const navigateMock = vi.fn();
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>();
+  return {
+    ...actual,
+    useNavigate: vi.fn(() => navigateMock),
+  };
+});
+
 import { adminCreateVoucher, adminGetVoucherDetails } from '../../lib/voucher';
 import VoucherForm from '../../pages/admin/modules/VoucherForm';
 
@@ -67,6 +77,7 @@ describe('VoucherForm currency conversion', () => {
     vi.restoreAllMocks();
     mockAdminCreateVoucher.mockReset();
     mockAdminGetVoucherDetails.mockReset();
+    navigateMock.mockReset();
   });
 
   afterEach(() => {
@@ -85,6 +96,12 @@ describe('VoucherForm currency conversion', () => {
     // PERCENTAGE is the default type; set a valid percentage so validation passes.
     const valueInput = screen.getByPlaceholderText('1-100');
     fireEvent.change(valueInput, { target: { value: '50' } });
+
+    // Name and code are required for a public create.
+    const nameInput = screen.getByPlaceholderText('e.g. Summer Sale 20%');
+    fireEvent.change(nameInput, { target: { value: 'Test Voucher' } });
+    const codeInput = screen.getByPlaceholderText('e.g. SUMMER20');
+    fireEvent.change(codeInput, { target: { value: 'TEST50' } });
 
     // Min order is a currency amount: 500 rupees -> 50000 paise.
     const minOrderInput = screen.getByPlaceholderText('0');
@@ -162,4 +179,30 @@ describe('VoucherForm currency conversion', () => {
     await waitFor(() => expect(screen.getByText(/Value must be between 1 and 100 for a percentage voucher/)).toBeInTheDocument());
     expect(mockAdminCreateVoucher).not.toHaveBeenCalled();
   });
+
+  it('does not navigate to /admin/vouchers/undefined when create returns ok:false', async () => {
+    mockAdminCreateVoucher.mockResolvedValue({
+      ok: false,
+      data: null,
+      error: 'code is required',
+    });
+
+    renderCreate();
+
+    const nameInput = screen.getByPlaceholderText('e.g. Summer Sale 20%');
+    fireEvent.change(nameInput, { target: { value: 'Test Voucher' } });
+    const codeInput = screen.getByPlaceholderText('e.g. SUMMER20');
+    fireEvent.change(codeInput, { target: { value: 'TEST20' } });
+    // Set a valid percentage value so client-side validation passes and the
+    // request reaches the server, which then returns ok:false.
+    const valueInput = screen.getByPlaceholderText('1-100');
+    fireEvent.change(valueInput, { target: { value: '50' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Voucher/ }));
+
+    await waitFor(() => expect(screen.getByText(/code is required/i)).toBeInTheDocument());
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(mockAdminCreateVoucher).toHaveBeenCalled();
+  });
 });
+

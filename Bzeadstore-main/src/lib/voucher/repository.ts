@@ -40,6 +40,51 @@ function rpcField<T>(raw: Record<string, unknown> | null | undefined, snake: str
   return raw[camel] as T | undefined;
 }
 
+/**
+ * CamelCase keys the admin RPCs read in snake_case. Single-word keys
+ * (code, name, description, type, value, currency, campaign, visibility,
+ * status, eligibility, stackable, prefix, length) are left untouched.
+ */
+const CAMEL_TO_SNAKE: Record<string, string> = {
+  usageLimitTotal: 'usage_limit_total',
+  usageLimitPerUser: 'usage_limit_per_user',
+  expiresAt: 'expires_at',
+  startsAt: 'starts_at',
+  minOrderAmount: 'min_order_amount',
+  maxDiscountAmount: 'max_discount_amount',
+  createdBy: 'created_by',
+};
+
+const DATE_KEYS = new Set(['startsAt', 'expiresAt']);
+
+/**
+ * Convert an admin payload from frontend camelCase to the snake_case keys the
+ * voucher RPCs read. Drops undefined values and empty-string dates. Sends only
+ * the snake_case spelling (never both).
+ */
+export function toRpcAdminPayload(input: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    if (value === '' && DATE_KEYS.has(key)) continue;
+    out[CAMEL_TO_SNAKE[key] ?? key] = value;
+  }
+  return out;
+}
+
+/**
+ * Surface RPC validation failures: the RPCs return HTTP 200 with
+ * { ok: false, error: "..." } instead of a transport error. Convert those into
+ * the standard { data: null, error } shape so callers show the message.
+ */
+function rpcOkResult<T = unknown>(data: unknown): RpcResult<T> {
+  const raw = data as { ok?: boolean; error?: string } | null;
+  if (raw && raw.ok === false) {
+    return { data: null, error: raw.error || 'Request failed' };
+  }
+  return { data: (raw as T | null) ?? null, error: null };
+}
+
 /** Convert frontend camelCase VoucherCartInput to the snake_case cart the voucher RPCs expect. */
 export function toRpcCart(cart: VoucherCartInput) {
   return {
@@ -175,41 +220,41 @@ export async function getAvailableVouchers(cart: VoucherCartInput): Promise<RpcR
 /** Admin: create a voucher. */
 export async function createVoucher(input: VoucherCreate): Promise<RpcResult<{ ok: boolean; id: string; code: string }>> {
   const { data, error } = await supabase.rpc('voucher_admin_create', {
-    p: input,
+    p: toRpcAdminPayload(input),
   });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; id: string; code: string }) || null, error: null };
+  return rpcOkResult<{ ok: boolean; id: string; code: string }>(data);
 }
 
 /** Admin: update a voucher (immutable fields guarded server-side). */
 export async function updateVoucher(id: string, input: VoucherUpdate): Promise<RpcResult<{ ok: boolean; id: string }>> {
   const { data, error } = await supabase.rpc('voucher_admin_update', {
     p_id: id,
-    p: input,
+    p: toRpcAdminPayload(input),
   });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; id: string }) || null, error: null };
+  return rpcOkResult<{ ok: boolean; id: string }>(data);
 }
 
 /** Admin: pause a voucher. */
 export async function pauseVoucher(id: string): Promise<RpcResult<{ ok: boolean; id: string; status: string }>> {
   const { data, error } = await supabase.rpc('voucher_admin_pause', { p_id: id });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; id: string; status: string }) || null, error: null };
+  return rpcOkResult<{ ok: boolean; id: string; status: string }>(data);
 }
 
 /** Admin: activate a voucher. */
 export async function activateVoucher(id: string): Promise<RpcResult<{ ok: boolean; id: string; status: string }>> {
   const { data, error } = await supabase.rpc('voucher_admin_activate', { p_id: id });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; id: string; status: string }) || null, error: null };
+  return rpcOkResult<{ ok: boolean; id: string; status: string }>(data);
 }
 
 /** Admin: soft-delete a voucher. */
 export async function deleteVoucher(id: string): Promise<RpcResult<{ ok: boolean; id: string }>> {
   const { data, error } = await supabase.rpc('voucher_admin_delete', { p_id: id });
   if (error) return { data: null, error: rpcError(error) };
-  return { data: (data as { ok: boolean; id: string }) || null, error: null };
+  return rpcOkResult<{ ok: boolean; id: string }>(data);
 }
 
 /** Admin: list vouchers with search, filters, sort, pagination. */
@@ -220,10 +265,21 @@ export async function listVouchers(filters: VoucherListFilters): Promise<RpcResu
   return {
     data: {
       ok: raw?.ok ?? false,
-      data: (raw?.data ?? []).map((row: any) => ({
-        ...row,
-        redeemedCount: row.redeemed_count != null ? Number(row.redeemed_count) : 0,
-      })) as Voucher[],
+      data: (raw?.data ?? []).map((row: any) => {
+        const voucher: any = {
+          ...row,
+          redeemedCount: row.redeemed_count != null ? Number(row.redeemed_count) : 0,
+        };
+        // CamelCase aliases from the snake_case row values (keep every existing key).
+        if (row.usage_limit_total != null) voucher.usageLimitTotal = Number(row.usage_limit_total);
+        if (row.usage_limit_per_user != null) voucher.usageLimitPerUser = Number(row.usage_limit_per_user);
+        if (row.max_discount_amount != null) voucher.maxDiscountAmount = row.max_discount_amount;
+        if (row.min_order_amount != null) voucher.minOrderAmount = row.min_order_amount;
+        if (row.starts_at != null) voucher.startsAt = row.starts_at;
+        if (row.expires_at != null) voucher.expiresAt = row.expires_at;
+        if (row.created_at != null) voucher.createdAt = row.created_at;
+        return voucher;
+      }) as Voucher[],
       total: raw?.total ?? 0,
       page: raw?.page ?? 0,
       limit: raw?.limit ?? 0,
@@ -275,14 +331,11 @@ export async function bulkGenerateVouchers(
   count: number,
 ): Promise<RpcResult<{ ok: boolean; created: number; duplicates: number; requested: number }>> {
   const { data, error } = await supabase.rpc('voucher_bulk_generate', {
-    p_template: template,
+    p_template: toRpcAdminPayload(template),
     p_count: count,
   });
   if (error) return { data: null, error: rpcError(error) };
-  return {
-    data: (data as { ok: boolean; created: number; duplicates: number; requested: number }) || null,
-    error: null,
-  };
+  return rpcOkResult<{ ok: boolean; created: number; duplicates: number; requested: number }>(data);
 }
 
 /** Admin: campaign summary. */

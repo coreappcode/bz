@@ -1,5 +1,5 @@
 import {
-  useEffect, useState,
+  useEffect, useRef, useState,
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -22,6 +22,12 @@ export default function VoucherForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  const scrollErrorIntoView = () => {
+    errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const [form, setForm] = useState({
     code: '',
@@ -163,14 +169,49 @@ export default function VoucherForm() {
         if (valueNum === undefined || valueNum < 1 || valueNum > 100) {
           setError('Value must be between 1 and 100 for a percentage voucher');
           setSaving(false);
+          scrollErrorIntoView();
           return;
         }
       } else if (form.type === 'FIXED_AMOUNT') {
         if (valueNum === undefined || valueNum <= 0) {
           setError('Value must be greater than 0 for a fixed-amount voucher');
           setSaving(false);
+          scrollErrorIntoView();
           return;
         }
+      }
+
+      // ── Client-side validation ──
+      // Name is required.
+      if (!form.name || !form.name.trim()) {
+        setError('Name is required');
+        setSaving(false);
+        scrollErrorIntoView();
+        return;
+      }
+      // Code is required for public vouchers.
+      if (form.visibility === 'PUBLIC' && (!form.code || !form.code.trim())) {
+        setError('Code is required for public vouchers');
+        setSaving(false);
+        scrollErrorIntoView();
+        return;
+      }
+      // A code, when present, must be 4-40 characters of A-Z, 0-9, hyphens, underscores.
+      if (form.code && form.code.trim()) {
+        const code = form.code.trim();
+        if (code.length < 4 || code.length > 40 || !/^[A-Z0-9_-]+$/.test(code)) {
+          setError('Code must be 4-40 characters (A-Z, 0-9, hyphens, underscores)');
+          setSaving(false);
+          scrollErrorIntoView();
+          return;
+        }
+      }
+      // Expiry must be after start if both are set.
+      if (form.startsAt && form.expiresAt && new Date(form.expiresAt) <= new Date(form.startsAt)) {
+        setError('Expiry must be after the start date');
+        setSaving(false);
+        scrollErrorIntoView();
+        return;
       }
 
       if (mode === 'create') {
@@ -190,8 +231,11 @@ export default function VoucherForm() {
         payload.usageLimitTotal = usageLimitTotalNum;
         payload.usageLimitPerUser = usageLimitPerUserNum;
         const result = await adminCreateVoucher(payload);
-        if (result.error || !result.data) {
+        // Never navigate or show success unless the result contains a non-empty id.
+        if (result.error || !result.data || !result.data.id) {
           setError(result.error || 'Failed to create voucher');
+          setSaving(false);
+          scrollErrorIntoView();
           return;
         }
         const { code, id } = result.data;
@@ -213,8 +257,11 @@ export default function VoucherForm() {
           delete (payload as any)[field];
         });
         const result = await adminUpdateVoucher(id, payload);
+        // Never navigate or show success unless there is no error.
         if (result.error) {
           setError(result.error);
+          setSaving(false);
+          scrollErrorIntoView();
           return;
         }
         setSuccessMsg(`Voucher updated`);
@@ -222,6 +269,8 @@ export default function VoucherForm() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
+      setSaving(false);
+      scrollErrorIntoView();
     } finally {
       setSaving(false);
     }
@@ -277,14 +326,6 @@ export default function VoucherForm() {
         </div>
         <main className="flex-1 overflow-x-hidden pt-20 pb-20 lg:pb-4">
           <div className="max-w-3xl mx-auto px-4 py-6">
-            {/* error banner */}
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-red-700 text-sm mb-4 flex items-center justify-between">
-                <span>{error}</span>
-                <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600"><X className="w-4 h-4" /></button>
-              </div>
-            )}
-
             <form onSubmit={handleSave} className="space-y-5">
               {/* Code */}
               <div className="space-y-2">
@@ -651,6 +692,12 @@ export default function VoucherForm() {
               </div>
 
               {/* Submit */}
+              {error && (
+                <div ref={errorRef} className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-red-700 text-sm mb-3 flex items-center justify-between w-full">
+                  <span>{error}</span>
+                  <button onClick={() => setError(null)} className="text-red-400 hover:text-red-600"><X className="w-4 h-4" /></button>
+                </div>
+              )}
               <div className="flex gap-3 pt-4">
                 <button
                   type="submit"
