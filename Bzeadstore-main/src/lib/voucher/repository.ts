@@ -257,9 +257,35 @@ export async function deleteVoucher(id: string): Promise<RpcResult<{ ok: boolean
   return rpcOkResult<{ ok: boolean; id: string }>(data);
 }
 
+/** Sort keys the voucher_admin_list RPC reads (startsAt/expiresAt kept camelCase per the SQL). */
+const VOUCHER_LIST_SORTS = new Set([
+  'code', 'name', 'status', 'currency', 'campaign', 'startsAt', 'expiresAt', 'created_at',
+]);
+
+/** Build the p payload for voucher_admin_list from the frontend filters.
+ * status/type: first array element as a plain string, omitted when empty or ''.
+ * campaign/search: omitted when empty. sort: createdAt -> created_at, known keys
+ * passed through, unknown keys omitted. */
+export function buildVoucherListPayload(filters: VoucherListFilters): Record<string, unknown> {
+  const p: Record<string, unknown> = {
+    page: filters.page,
+    limit: filters.limit,
+    order: filters.order,
+  };
+  if (filters.search) p.search = filters.search;
+  const status = filters.status?.[0];
+  if (status) p.status = status;
+  const type = filters.type?.[0];
+  if (type) p.type = type;
+  if (filters.campaign) p.campaign = filters.campaign;
+  const sort = filters.sort === 'createdAt' ? 'created_at' : filters.sort;
+  if (VOUCHER_LIST_SORTS.has(sort)) p.sort = sort;
+  return p;
+}
+
 /** Admin: list vouchers with search, filters, sort, pagination. */
 export async function listVouchers(filters: VoucherListFilters): Promise<RpcResult<{ ok: boolean; data: Voucher[]; total: number; page: number; limit: number }>> {
-  const { data, error } = await supabase.rpc('voucher_admin_list', { p: filters });
+  const { data, error } = await supabase.rpc('voucher_admin_list', { p: buildVoucherListPayload(filters) });
   if (error) return { data: null, error: rpcError(error) };
   const raw = (data as { ok: boolean; data: unknown[]; total: number; page: number; limit: number }) || null;
   return {
