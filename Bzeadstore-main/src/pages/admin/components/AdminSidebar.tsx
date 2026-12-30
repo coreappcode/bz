@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Home,
@@ -146,6 +146,21 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const submenuRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (expandedMenu !== null) return;
+    const parent = menuItems.find((item) =>
+      item.children?.some((child) => location.pathname === child.path)
+    );
+    if (parent) setExpandedMenu(parent.label);
+  }, [location, expandedMenu]);
+
+  useEffect(() => {
+    if (expandedMenu && submenuRef.current) {
+      submenuRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [expandedMenu]);
 
   const isActive = (path: string) => location.pathname === path;
 
@@ -217,7 +232,10 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
                 {/* Submenu */}
                 {item.children && expandedMenu === item.label && (
-                  <ul className="mt-1 ml-4 space-y-1 border-l-2 border-white/10 pl-2">
+                  <ul
+                    ref={submenuRef}
+                    className="mt-1 ml-4 space-y-1 border-l-2 border-white/10 pl-2"
+                  >
                     {item.children.map((child) => (
                       <li key={child.path}>
                         <button

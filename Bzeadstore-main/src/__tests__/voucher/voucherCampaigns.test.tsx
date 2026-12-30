@@ -15,7 +15,7 @@ import {
   adminGetCampaignCodesCsv,
   adminGetCampaignRedemptionsCsv,
 } from '../../lib/voucher';
-import VoucherCampaigns from '../../pages/admin/modules/VoucherCampaigns';
+import VoucherCampaigns, { buildCampaignCsv } from '../../pages/admin/modules/VoucherCampaigns';
 
 const mockAdminListCampaigns = vi.mocked(adminListCampaigns);
 const mockAdminGetCampaignCodesCsv = vi.mocked(adminGetCampaignCodesCsv);
@@ -131,5 +131,27 @@ describe('VoucherCampaigns table', () => {
     renderCampaigns();
 
     await waitFor(() => expect(screen.getByText(/Server error/)).toBeInTheDocument());
+  });
+
+  it('prepends codes header row to downloaded CSV', () => {
+    expect(buildCampaignCsv('code,status\nBF001,ACTIVE\n', 'codes')).toBe(
+      'code,status,usage_limit_total,usage_limit_per_user,expires_at,redemptions\ncode,status\nBF001,ACTIVE\n'
+    );
+  });
+
+  it('prepends redemptions header row to downloaded CSV', () => {
+    expect(buildCampaignCsv('code,order_id,user_id\nBF001,100,42\n', 'redemptions')).toBe(
+      'code,order_id,user_id,discount_amount_minor_units,currency,status,redeemed_at,released_at\ncode,order_id,user_id\nBF001,100,42\n'
+    );
+  });
+
+  it('returns just the header line when server CSV is empty or whitespace', () => {
+    const codesHeader = 'code,status,usage_limit_total,usage_limit_per_user,expires_at,redemptions\n';
+    const redemptionsHeader = 'code,order_id,user_id,discount_amount_minor_units,currency,status,redeemed_at,released_at\n';
+    expect(buildCampaignCsv('', 'codes')).toBe(codesHeader);
+    expect(buildCampaignCsv('   ', 'codes')).toBe(codesHeader);
+    expect(buildCampaignCsv('\n', 'codes')).toBe(codesHeader);
+    expect(buildCampaignCsv('', 'redemptions')).toBe(redemptionsHeader);
+    expect(buildCampaignCsv('   \n  ', 'redemptions')).toBe(redemptionsHeader);
   });
 });

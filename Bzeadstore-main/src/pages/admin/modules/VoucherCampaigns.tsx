@@ -26,6 +26,18 @@ interface CampaignRow {
   total_discount_amount: number;
 }
 
+export const buildCampaignCsv = (
+  csv: string | undefined,
+  type: 'codes' | 'redemptions'
+): string => {
+  const header =
+    type === 'codes'
+      ? 'code,status,usage_limit_total,usage_limit_per_user,expires_at,redemptions'
+      : 'code,order_id,user_id,discount_amount_minor_units,currency,status,redeemed_at,released_at';
+  const body = (csv ?? '').trimEnd();
+  return body === '' ? `${header}\n` : `${header}\n${body}\n`;
+};
+
 export default function VoucherCampaigns() {
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
@@ -66,7 +78,8 @@ export default function VoucherCampaigns() {
         return;
       }
       const csv = result.data.csv ?? '';
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const fullCsv = buildCampaignCsv(csv, type);
+      const blob = new Blob([fullCsv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
