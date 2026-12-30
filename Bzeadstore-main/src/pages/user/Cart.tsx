@@ -668,6 +668,15 @@ const { user, currentAuthUser } = useAuth();
                     </div>
                   </>
                 )}
+                {appliedVoucher && (
+                  <button
+                    onClick={removeVoucher}
+                    className="text-[12px] text-[#067d62] font-semibold hover:underline text-left mb-2"
+                    aria-label={`Remove coupon ${appliedVoucher.code}`}
+                  >
+                    Remove coupon
+                  </button>
+                )}
                 {voucherError && (
                   <div className="bg-[#fff1f0] border border-[#ffd0cc] rounded-[8px] px-3 py-2 mb-2 text-[12px] text-[#b12704]" role="alert" aria-live="polite">
                     {voucherReasonMessage(voucherError)}
@@ -694,20 +703,12 @@ const { user, currentAuthUser } = useAuth();
                       <button
                         onClick={() => handleApplyVoucher()}
                         disabled={voucherLoading || !voucherCode.trim()}
-                        className="absolute right-1 top-1 py-1.5 px-3 bg-[#ff9900] text-white rounded-[8px] text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#e88700] transition-colors"
+                        className="absolute right-1 top-1 py-1.5 px-3 bg-[#ffd814] border border-[#fcd200] text-[#0f1111] rounded-[8px] text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#f7ca00] transition-colors"
                         aria-label="Apply coupon"
                       >
                         {voucherLoading ? '…' : 'Apply'}
                       </button>
                     </div>
-                    {appliedVoucher && (
-                      <button
-                        onClick={removeVoucher}
-                        className="w-full py-1.5 px-3 border border-[#ddd] rounded-[8px] text-[12px] text-[#555] bg-transparent hover:bg-[#f5f5f5] transition-colors mb-1"
-                      >
-                        Remove coupon
-                      </button>
-                    )}
                     {/* Available offers list */}
                     {availableVouchersLoading && (
                       <div className="h-8 flex items-center justify-center text-[12px] text-[#888] mb-2">
@@ -720,7 +721,7 @@ const { user, currentAuthUser } = useAuth();
                         {availableVouchersList.map((voucher) => (
                           <div
                             key={voucher.code}
-                            className="flex justify-between items-start gap-2 p-2 border border-[#ddd] rounded-[8px] bg-[#fffaf0] mb-1.5"
+                            className="flex justify-between items-start gap-2 p-2 border border-[#ddd] rounded-[10px] bg-white mb-1.5"
                           >
                             <div className="flex-1 min-w-0">
                               <p className="text-[12px] font-semibold text-[#0f1111] leading-tight">{voucher.code}</p>
@@ -736,7 +737,7 @@ const { user, currentAuthUser } = useAuth();
                                 setVoucherCode(voucher.code);
                                 handleApplyVoucher();
                               }}
-                              className="text-[11px] text-[#ff9900] font-semibold hover:underline px-1"
+                              className="bg-[#ffd814] border border-[#fcd200] text-[#0f1111] rounded-[6px] px-2 py-1 text-[11px] font-semibold hover:bg-[#f7ca00] transition-colors"
                               aria-label={`Apply ${voucher.code}`}
                             >
                               Apply
