@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { X, Save, RefreshCw } from 'lucide-react';
 import { toStripeAmount } from '../../../lib/stripeService';
 import { adminBulkGenerateVouchers } from '../../../lib/voucher';
+import { toRpcAdminPayload } from '../../../lib/voucher/repository';
 
 interface BulkGenerateDialogProps {
   open: boolean;
@@ -27,6 +28,8 @@ export default function BulkGenerateDialog({
     usageLimitTotal: '',
     usageLimitPerUser: '',
     currency: 'INR' as const,
+    status: 'ACTIVE',
+    visibility: 'PUBLIC',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,9 +67,11 @@ export default function BulkGenerateDialog({
         expiresAt: form.expiresAt || undefined,
         usageLimitTotal: form.usageLimitTotal ? parseInt(form.usageLimitTotal, 10) : undefined,
         usageLimitPerUser: form.usageLimitPerUser ? parseInt(form.usageLimitPerUser, 10) : undefined,
+        status: form.status,
+        visibility: form.visibility,
       };
 
-      const res = await adminBulkGenerateVouchers(template, count);
+      const res = await adminBulkGenerateVouchers(toRpcAdminPayload(template), count);
       if (res.error) {
         setError(res.error);
         setLoading(false);
@@ -162,13 +167,13 @@ export default function BulkGenerateDialog({
                   onChange={e => handleChange('currency', e.target.value as 'INR' | 'GBP' | 'USD' | 'EUR')}
                   className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
                 >
-                  <option value="INR">INR</option>
-                  <option value="GBP">GBP</option>
-                  <option value="USD">USD</option>
-                  <option value="EUR">EUR</option>
-                </select>
-              </div>
+                <option value="INR">INR</option>
+                <option value="GBP">GBP</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+              </select>
             </div>
+          </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-gray-700">Type</label>
@@ -197,6 +202,34 @@ export default function BulkGenerateDialog({
                   placeholder={form.type === 'PERCENTAGE' ? '1-100' : '0'}
                   className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
                 />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-700">Status</label>
+                <select
+                  value={form.status}
+                  onChange={e => handleChange('status', e.target.value as 'DRAFT' | 'ACTIVE')}
+                  className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+                >
+                  <option value="DRAFT">Draft</option>
+                  <option value="ACTIVE">Active</option>
+                </select>
+                <p className="text-xs text-gray-500">Draft vouchers cannot be redeemed until activated.</p>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-gray-700">Visibility</label>
+                <select
+                  value={form.visibility}
+                  onChange={e => handleChange('visibility', e.target.value as 'PUBLIC' | 'LINK_ONLY')}
+                  className="w-full px-3 py-2 rounded border border-gray-300 text-sm focus:ring-1 focus:ring-amber-500 outline-none"
+                >
+                  <option value="PUBLIC">Public</option>
+                  <option value="LINK_ONLY">Link only</option>
+                </select>
+                {form.visibility === 'LINK_ONLY' && (
+                  <p className="text-xs text-gray-500">Customers only get the discount through the link.</p>
+                )}
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
