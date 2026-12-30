@@ -766,7 +766,7 @@ const { user, currentAuthUser } = useAuth();
 
                 <button
                   onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
-                  className="hidden w-full mt-2 py-2 bg-transparent border border-[#ddd] rounded-[10px] text-[13px] font-semibold text-[#007185] cursor-pointer hover:bg-[#f0f9fa] transition-colors md:block"
+                  className="w-full mt-2 py-2 bg-transparent border border-[#ddd] rounded-[10px] text-[13px] font-semibold text-[#007185] cursor-pointer hover:bg-[#f0f9fa] transition-colors"
                 >
                   Continue Shopping
                 </button>
