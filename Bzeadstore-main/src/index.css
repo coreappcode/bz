@@ -1209,3 +1209,54 @@
 .bzead-home-theme .nav-progress-bar {
   background: linear-gradient(90deg, #E60000 0%, #F5B5B5 40%, #E60000 60%, #C90000 100%) !important;
 }
+
+/* BZEAD homepage theme — mobile menu panel.
+   Scoped to .bzead-home-theme so only the homepage menu turns white/red;
+   every other page keeps the existing navy menu unchanged. */
+.bzead-home-theme .mobile-menu-panel {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border-color: #E5E7EB !important;
+}
+.bzead-home-theme .mobile-menu-location-pill {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border-color: #E5E7EB !important;
+}
+.bzead-home-theme .mobile-menu-location-pill svg {
+  color: #E60000 !important;
+}
+.bzead-home-theme .mobile-menu-currency-row,
+.bzead-home-theme .mobile-menu-currency-label,
+.bzead-home-theme .mobile-menu-user-name {
+  color: #111111 !important;
+}
+.bzead-home-theme .mobile-menu-currency-select {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border-color: #E5E7EB !important;
+}
+.bzead-home-theme .mobile-menu-links {
+  border-color: #E5E7EB !important;
+}
+.bzead-home-theme .mobile-menu-links > * + * {
+  border-color: #E5E7EB !important;
+}
+.bzead-home-theme .mobile-menu-link-row {
+  color: #111111 !important;
+}
+.bzead-home-theme .mobile-menu-link-row:hover {
+  background-color: #F9FAFB !important;
+}
+.bzead-home-theme .mobile-menu-link-row svg {
+  color: #E60000 !important;
+}
+.bzead-home-theme .mobile-menu-auth-row {
+  color: #111111 !important;
+}
+.bzead-home-theme .mobile-menu-login-btn,
+.bzead-home-theme .mobile-menu-signup-btn {
+  background-color: #FFFFFF !important;
+  color: #111111 !important;
+  border-color: #E5E7EB !important;
+}
